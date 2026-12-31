@@ -1,7 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rased_lesson/data/compass_strategies.dart';
 import 'package:rased_lesson/models/lesson_analysis.dart';
-import 'package:rased_lesson/models/transcript_segment.dart';
 import 'package:rased_lesson/services/compass_strategy_matcher.dart';
 
 void main() {
@@ -27,7 +26,7 @@ void main() {
     const transcript =
         'Think independently, pair with a classmate, then share your ideas with everyone.';
 
-    test('canonicalizes a valid match and uses the evidence segment timestamp', () {
+    test('canonicalizes a valid match and uses a word-info-backed timestamp', () {
       final results = validateCompassStrategies(
         rawStrategies: [
           {
@@ -41,15 +40,8 @@ void main() {
           },
         ],
         transcript: transcript,
-        segments: const [
-          TranscriptSegment(
-            id: 'seg_1',
-            startTime: '00:12',
-            endTime: '00:25',
-            arabicText: 'فكروا بمفردكم، ثم زاوجوا مع زميلكم، وبعدها شاركوا أفكاركم مع الجميع.',
-            originalText: transcript,
-          ),
-        ],
+        timestampSource:
+            '[00:12 - 00:25] Think independently, pair with a classmate, then share your ideas with everyone.',
         durationSeconds: 90,
       );
 
@@ -69,18 +61,18 @@ void main() {
           {'compassId': 1, 'evidenceQuote': 'yes'},
         ],
         transcript: transcript,
-        segments: const [],
+        timestampSource: '',
       );
       expect(results, isEmpty);
     });
 
-    test('keeps a valid match without inventing a timestamp', () {
+    test('ignores model-generated timestamps when no word-info source exists', () {
       final results = validateCompassStrategies(
         rawStrategies: [
           {
             'compassId': 1,
             'evidenceQuote': transcript,
-            'timestamp': 'not-a-time',
+            'timestamp': '00:12',
           },
         ],
         transcript: transcript,
