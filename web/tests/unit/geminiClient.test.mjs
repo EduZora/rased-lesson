@@ -1030,7 +1030,7 @@ describe('extractAnnotatedTranscript & Stage 2 durationSeconds hints', () => {
       }],
     });
     assert.equal(annotated, '[المتحدث 1] Students discuss their evidence.');
-    assert.equal(/^\\[\\d{1,2}:\\d{2}/.test(annotated), false);
+    assert.equal(/^\[\d{1,2}:\d{2}/.test(annotated), false);
   });
 
   it('passes annotated word_info transcript and durationSeconds into Stage 2 prompt', async () => {
