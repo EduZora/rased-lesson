@@ -1,0 +1,122 @@
+import '../data/compass_strategies.dart';
+import '../models/enums.dart';
+import '../models/lesson_analysis.dart';
+import '../models/transcript_segment.dart';
+
+String normalizeCompassEvidence(String value) {
+  return value
+      .toLowerCase()
+      .replaceAll(RegExp(r'[\u064B-\u065F\u0670\u0640]'), '')
+      .replaceAll(RegExp(r'[^\u0600-\u06FFa-z0-9]+'), ' ')
+      .trim()
+      .replaceAll(RegExp(r'\s+'), ' ');
+}
+
+int? parseCompassTimestamp(String value) {
+  final match = RegExp(r'^(?:(\d{1,2}):)?(\d{1,2}):(\d{2})$')
+      .firstMatch(value.trim());
+  if (match == null) return null;
+  final hours = int.tryParse(match.group(1) ?? '0') ?? 0;
+  final minutes = int.tryParse(match.group(2) ?? '') ?? 99;
+  final seconds = int.tryParse(match.group(3) ?? '') ?? 99;
+  if (minutes > 59 || seconds > 59) return null;
+  return hours * 3600 + minutes * 60 + seconds;
+}
+
+String _validatedTimestamp(String value, int? durationSeconds) {
+  if (parseCompassTimestamp(value) == null) return '';
+  final seconds = parseCompassTimestamp(value)!;
+  if (durationSeconds != null &&
+      durationSeconds > 0 &&
+      seconds > durationSeconds) {
+    return '';
+  }
+  return value.trim();
+}
+
+/// Drops unnumbered, unrecognized, and unsupported detections.
+/// An accepted detection must quote words actually present in the transcript.
+List<TeachingStrategy> validateCompassStrategies({
+  required Object? rawStrategies,
+  required String transcript,
+  required List<TranscriptSegment> segments,
+  int? durationSeconds,
+}) {
+  if (rawStrategies is! List) return const [];
+  final wholeTranscript = normalizeCompassEvidence(transcript);
+  final normalizedSegments = segments.map((segment) => (
+    text: normalizeCompassEvidence(
+      segment.originalText.trim().isNotEmpty
+          ? segment.originalText
+          : segment.arabicText,
+    ),
+    timestamp: segment.startTime,
+  )).toList();
+
+  final seen = <String>{};
+  final accepted = <TeachingStrategy>[];
+
+  for (final item in rawStrategies) {
+    if (item is! Map) continue;
+    final raw = Map<String, dynamic>.from(item);
+    final idValue = raw['compassId'];
+    final id = idValue is num ? idValue.toInt() : int.tryParse('$idValue');
+    if (id == null) continue;
+    final compass = compassStrategyForId(id);
+    if (compass == null) continue;
+
+    final quote = (raw['evidenceQuote'] ?? '').toString().trim();
+    final normalizedQuote = normalizeCompassEvidence(quote);
+    if (normalizedQuote.length < 8 ||
+        !wholeTranscript.contains(normalizedQuote)) {
+      continue;
+    }
+
+    String segmentTimestamp = '';
+    for (final segment in normalizedSegments) {
+      if (segment.text.contains(normalizedQuote)) {
+        segmentTimestamp = segment.timestamp;
+        break;
+      }
+    }
+
+    final timestamp = _validatedTimestamp(
+          segmentTimestamp,
+          durationSeconds,
+        ).isNotEmpty
+        ? _validatedTimestamp(segmentTimestamp, durationSeconds)
+        : _validatedTimestamp(
+            (raw['timestamp'] ?? '').toString(),
+            durationSeconds,
+          );
+
+    final dedupeKey = '$id|$normalizedQuote|$timestamp';
+    if (!seen.add(dedupeKey)) continue;
+
+    final confidenceCode = (raw['confidence'] ?? '').toString();
+    accepted.add(
+      TeachingStrategy(
+        compassId: id,
+        name: compass.name,
+        english: compass.english,
+        categoryKey: compass.category,
+        category: compass.categoryLabel,
+        description: (raw['description'] ?? compass.summary).toString(),
+        evidenceQuote: quote,
+        timestamp: timestamp,
+        confidence: StrategyConfidence.fromCode(
+          const {'high', 'medium', 'low'}.contains(confidenceCode)
+              ? confidenceCode
+              : 'low',
+        ),
+      ),
+    );
+  }
+
+  accepted.sort((a, b) {
+    final aTime = parseCompassTimestamp(a.timestamp) ?? 0x7fffffff;
+    final bTime = parseCompassTimestamp(b.timestamp) ?? 0x7fffffff;
+    return aTime != bTime ? aTime.compareTo(bTime) : a.compassId!.compareTo(b.compassId!);
+  });
+  return accepted;
+}
