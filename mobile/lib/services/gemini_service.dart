@@ -236,6 +236,7 @@ class GeminiService {
       final lesson = _buildLessonFromAnalysis(
         analysis: analysisJson,
         rawTranscript: transcriptResult.rawText,
+        timestampSource: transcriptResult.annotatedText,
         title: title,
         sourceType: resolvedSource,
         durationSeconds: durationSeconds,
@@ -366,20 +367,18 @@ class GeminiService {
       double startSec,
       double endSec,
       String speaker,
+      bool hasOffset,
     })>[];
 
     for (final step in steps) {
-      if (step is! Map) continue;
-      if (step['type']?.toString() != 'model_output') continue;
+      if (step is! Map || step['type']?.toString() != 'model_output') continue;
       final content = step['content'];
       if (content is! List) continue;
 
       for (final item in content) {
-        if (item is! Map) continue;
-        if (item['type']?.toString() != 'text') continue;
+        if (item is! Map || item['type']?.toString() != 'text') continue;
         final annotations = item['annotations'];
         if (annotations is! List) continue;
-
         final wordInfos = annotations
             .whereType<Map>()
             .where((ann) => ann['type']?.toString() == 'word_info')
@@ -392,41 +391,37 @@ class GeminiService {
         for (final ann in wordInfos) {
           var word = (ann['text'] ?? '').toString().trim();
           if (word.isEmpty && encoded != null) {
-            word = _sliceUtf8Bytes(
-              encoded,
-              ann['start_index'],
-              ann['end_index'],
-            );
+            word = _sliceUtf8Bytes(encoded, ann['start_index'], ann['end_index']);
           }
           if (word.isEmpty) continue;
 
-          final startSec = _parseOffsetSeconds(ann['start_offset']) ?? 0.0;
-          final endSec = _parseOffsetSeconds(ann['end_offset']) ?? startSec;
-          final speaker = _formatSpeakerLabelAr(ann['speaker']?.toString());
+          final startOffset = _parseOffsetSeconds(ann['start_offset']);
+          final endOffset = _parseOffsetSeconds(ann['end_offset']);
           tokens.add((
             word: word,
-            startSec: startSec,
-            endSec: endSec,
-            speaker: speaker,
+            startSec: startOffset ?? 0.0,
+            endSec: endOffset ?? startOffset ?? 0.0,
+            speaker: _formatSpeakerLabelAr(ann['speaker']?.toString()),
+            hasOffset: startOffset != null,
           ));
         }
       }
     }
 
-    if (tokens.isEmpty) {
-      return extractModelText(responseJson).trim();
-    }
+    if (tokens.isEmpty) return extractModelText(responseJson).trim();
 
     final blocks = <({
       double startSec,
       double endSec,
       String speaker,
+      bool hasOffset,
       List<String> words,
     })>[];
 
     var currentStart = 0.0;
     var currentEnd = 0.0;
     var currentSpeaker = '';
+    var currentHasOffset = false;
     List<String>? currentWords;
 
     void flush() {
@@ -436,16 +431,17 @@ class GeminiService {
           startSec: currentStart,
           endSec: currentEnd < currentStart ? currentStart : currentEnd,
           speaker: currentSpeaker,
+          hasOffset: currentHasOffset,
           words: words,
         ));
       }
     }
 
     for (final tok in tokens) {
-      final needNew =
-          currentWords == null ||
+      final needNew = currentWords == null ||
           tok.speaker != currentSpeaker ||
-          (tok.startSec - currentStart) >= 25.0 ||
+          tok.hasOffset != currentHasOffset ||
+          (tok.hasOffset && (tok.startSec - currentStart) >= 25.0) ||
           currentWords.length >= 45;
 
       if (needNew) {
@@ -453,24 +449,24 @@ class GeminiService {
         currentStart = tok.startSec;
         currentEnd = tok.endSec;
         currentSpeaker = tok.speaker;
+        currentHasOffset = tok.hasOffset;
         currentWords = [tok.word];
       } else {
-        if (tok.endSec > currentEnd) currentEnd = tok.endSec;
+        if (tok.hasOffset && tok.endSec > currentEnd) currentEnd = tok.endSec;
         currentWords.add(tok.word);
       }
     }
     flush();
 
-    return blocks
-        .map((block) {
-          final startLabel = _formatDuration(block.startSec.floor());
-          final endLabel = _formatDuration(block.endSec.floor());
-          final header = block.speaker.isNotEmpty
-              ? '[$startLabel - $endLabel | ${block.speaker}]'
-              : '[$startLabel - $endLabel]';
-          return '$header ${block.words.join(' ')}';
-        })
-        .join('\n');
+    return blocks.map((block) {
+      if (!block.hasOffset) {
+        return '[${block.speaker.isNotEmpty ? block.speaker : 'بدون توقيت'}] ${block.words.join(' ')}';
+      }
+      final startLabel = _formatDuration(block.startSec.floor());
+      final endLabel = _formatDuration(block.endSec.floor());
+      final speakerSuffix = block.speaker.isNotEmpty ? ' | ${block.speaker}' : '';
+      return '[$startLabel - $endLabel$speakerSuffix] ${block.words.join(' ')}';
+    }).join('\n');
   }
 
   static double? _parseOffsetSeconds(Object? raw) {
@@ -675,7 +671,7 @@ class GeminiService {
   }) async {
     final useBackground = durationSeconds != null && durationSeconds > 3600;
     final enableDiarization =
-        durationSeconds == null || durationSeconds <= 900;
+        durationSeconds != null && durationSeconds <= 900;
 
     final transcriptionConfig = <String, dynamic>{
       'language_codes': <String>[],
@@ -1033,6 +1029,7 @@ ${compassStrategyCatalogPrompt()}
     int? durationSeconds,
     String? originalFileName,
     String? audioFilePath,
+    String timestampSource = '',
   }) {
     final rawClass = analysis['classification'] is Map
         ? Map<String, dynamic>.from(analysis['classification'] as Map)
@@ -1073,7 +1070,7 @@ ${compassStrategyCatalogPrompt()}
     final strategies = validateCompassStrategies(
       rawStrategies: analysis['strategies'],
       transcript: rawTranscript,
-      segments: segments,
+      timestampSource: timestampSource,
       durationSeconds: durationSeconds,
     );
 
