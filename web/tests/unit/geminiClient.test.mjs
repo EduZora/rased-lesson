@@ -554,6 +554,10 @@ describe('Background polling base matching, store:false omission, retries & abor
 
     assert.deepEqual(polledUrls, [`${V1_BASE}/interactions/bg-v1-42`]);
     assert.equal(lesson.sourceType, 'pastedText');
+    assert.equal(lesson.segments.length, 1);
+    assert.equal(lesson.segments[0].originalText, 'Long lecture transcript text');
+    assert.equal(lesson.segments[0].startTime, '');
+    assert.equal(lesson.segments[0].endTime, '');
   });
 
   it('passes original timestamp annotations separately while analyzing the reviewed transcript text', async () => {
@@ -576,6 +580,10 @@ describe('Background polling base matching, store:false omission, retries & abor
       },
     });
     assert.equal(lesson.rawTranscript, reviewedText);
+    assert.equal(lesson.segments.length, 1);
+    assert.equal(lesson.segments[0].originalText, reviewedText);
+    assert.equal(lesson.segments[0].startTime, '00:12');
+    assert.equal(lesson.segments[0].endTime, '00:30');
   });
 
   it('retries 503 and 429 rate_limit, does NOT retry 429 quota_exceeded or 401, handles HTTP 200 failed', async () => {
