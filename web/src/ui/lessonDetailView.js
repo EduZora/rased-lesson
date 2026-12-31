@@ -2011,13 +2011,16 @@ export function renderLessonDetailView(container, app) {
                   : st.confidence === 'medium'
                     ? 'badge-confidence-medium'
                     : 'badge-confidence-low';
-              const tsSec = parseTimestampToSeconds(st.timestamp);
+              const tsSec = st.timestamp ? parseTimestampToSeconds(st.timestamp) : null;
               return `
                 <article class="strategy-card" data-testid="strategy-card">
                   <div class="row-between">
                     <div class="stack-sm" style="gap:4px;">
                       <h3 style="font-size:1.05rem;">${escapeHtml(st.name)}</h3>
-                      <span class="badge">${escapeHtml(st.category)}</span>
+                      <div class="row-wrap" style="gap:6px;">
+                        ${Number.isInteger(st.compassId) ? `<span class="badge badge-info" dir="ltr">بوصلة #${String(st.compassId).padStart(3, '0')}</span>` : ''}
+                        <span class="badge">${escapeHtml(st.category)}</span>
+                      </div>
                     </div>
                     <span class="badge ${confCls}">ثقة: ${escapeHtml(CONFIDENCE_LABELS[st.confidence] || st.confidence)} (${confScore}%)</span>
                   </div>
@@ -2035,14 +2038,16 @@ export function renderLessonDetailView(container, app) {
                   </div>
 
                   <div class="row-between" style="margin-top:auto;">
-                    <button
-                      type="button"
-                      class="btn btn-outline btn-sm tabular-nums"
-                      data-jump-sec="${tsSec}"
-                    >
-                      ${icon('clock', 14)}
-                      <span>الانتقال إلى <span class="ltr">${escapeHtml(st.timestamp)}</span></span>
-                    </button>
+                    ${tsSec !== null ? `
+                      <button
+                        type="button"
+                        class="btn btn-outline btn-sm tabular-nums"
+                        data-jump-sec="${tsSec}"
+                      >
+                        ${icon('clock', 14)}
+                        <span>الانتقال إلى <span class="ltr">${escapeHtml(st.timestamp)}</span></span>
+                      </button>
+                    ` : '<span class="text-subtle" style="font-size:0.8rem;">التوقيت غير متاح للتحقق</span>'}
                   </div>
                 </article>
               `;
