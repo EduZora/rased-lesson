@@ -40,6 +40,32 @@ import {
   importBackupData,
 } from '../../src/services/storage.js';
 
+describe('Settings security defaults', () => {
+  it('defaults API key persistence to session-only', () => {
+    const settings = normalizeSettings({});
+    assert.equal(settings.rememberApiKey, false);
+  });
+
+  it('preserves the Bousla identifier while normalizing a strategy', () => {
+    const lesson = normalizeLesson({
+      strategies: [{
+        compassId: 1,
+        name: 'فكّر، زاوج، شارك',
+        english: 'Think–Pair–Share',
+        categoryKey: 'thinking',
+        category: 'التفكير والتحليل',
+        description: 'تفكير فردي ثم حوار ثم مشاركة.',
+        evidenceQuote: 'Think independently, pair with a classmate, then share.',
+        timestamp: '',
+        confidence: 'high',
+      }],
+    });
+    assert.equal(lesson.strategies[0].compassId, 1);
+    assert.equal(lesson.strategies[0].timestamp, '');
+    assert.equal(lesson.strategies[0].categoryKey, 'thinking');
+  });
+});
+
 describe('Schema enums & constants', () => {
   it('exposes exact canonical enum arrays', () => {
     assert.deepEqual(LESSON_LANGUAGES, ['ar', 'en', 'mixed']);
