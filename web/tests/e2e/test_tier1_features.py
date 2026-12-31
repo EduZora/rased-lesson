@@ -646,6 +646,10 @@ class Tier1FeaturesTest(E2ETestCase):
         with self.subTest("create_demo_and_persist_after_reload"):
             before = self.count_storage_lessons()
             self.nav("import")
+            page.get_by_test_id("import-tab-text").click()
+            page.get_by_test_id("import-text-area").fill(
+                "يطرح المعلم سؤالاً عن انتقال الماء، ثم يطلب من الطلاب كتابة تفسيرهم ومناقشته."
+            )
             page.get_by_test_id("import-demo-btn").click()
             self.wait_for_detail_loaded()
             page.reload(wait_until="domcontentloaded")
