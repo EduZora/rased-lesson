@@ -699,7 +699,7 @@ void main() {
       });
 
       expect(formatted, '[المتحدث 1] Students discuss their evidence.');
-      expect(RegExp(r'^\\[\\d{1,2}:\\d{2}').hasMatch(formatted), isFalse);
+      expect(RegExp(r'^\[\d{1,2}:\d{2}').hasMatch(formatted), isFalse);
     });
 
     test('analyzeMediaFile passes durationSeconds constraint and annotated transcript to Stage 2', () async {
