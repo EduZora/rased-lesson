@@ -1,7 +1,6 @@
 import '../data/compass_strategies.dart';
 import '../models/enums.dart';
 import '../models/lesson_analysis.dart';
-import '../models/transcript_segment.dart';
 
 String normalizeCompassEvidence(String value) {
   return value
@@ -24,8 +23,8 @@ int? parseCompassTimestamp(String value) {
 }
 
 String _validatedTimestamp(String value, int? durationSeconds) {
-  if (parseCompassTimestamp(value) == null) return '';
-  final seconds = parseCompassTimestamp(value)!;
+  final seconds = parseCompassTimestamp(value);
+  if (seconds == null) return '';
   if (durationSeconds != null &&
       durationSeconds > 0 &&
       seconds > durationSeconds) {
@@ -34,25 +33,40 @@ String _validatedTimestamp(String value, int? durationSeconds) {
   return value.trim();
 }
 
-/// Drops unnumbered, unrecognized, and unsupported detections.
-/// An accepted detection must quote words actually present in the transcript.
+String _findVerifiedTimestamp(
+  String timestampSource,
+  String normalizedQuote,
+  int? durationSeconds,
+) {
+  final headerPattern = RegExp(
+    r'^\[((?:\d{1,2}:)?\d{1,2}:\d{2})\s*-\s*(?:\d{1,2}:)?\d{1,2}:\d{2}(?:\s*\|[^\]]*)?\]\s*(.*)$',
+  );
+  for (final line in timestampSource.split(RegExp(r'\r?\n'))) {
+    final match = headerPattern.firstMatch(line.trim());
+    if (match == null) continue;
+    if (!normalizeCompassEvidence(match.group(2) ?? '')
+        .contains(normalizedQuote)) {
+      continue;
+    }
+    final verified = _validatedTimestamp(
+      match.group(1) ?? '',
+      durationSeconds,
+    );
+    if (verified.isNotEmpty) return verified;
+  }
+  return '';
+}
+
+/// Drops detections without a canonical Bousla ID or verbatim transcript evidence.
+/// Strategy timestamps are retained only when linked to original word_info offsets.
 List<TeachingStrategy> validateCompassStrategies({
   required Object? rawStrategies,
   required String transcript,
-  required List<TranscriptSegment> segments,
+  String timestampSource = '',
   int? durationSeconds,
 }) {
   if (rawStrategies is! List) return const [];
   final wholeTranscript = normalizeCompassEvidence(transcript);
-  final normalizedSegments = segments.map((segment) => (
-    text: normalizeCompassEvidence(
-      segment.originalText.trim().isNotEmpty
-          ? segment.originalText
-          : segment.arabicText,
-    ),
-    timestamp: segment.startTime,
-  )).toList();
-
   final seen = <String>{};
   final accepted = <TeachingStrategy>[];
 
@@ -72,24 +86,11 @@ List<TeachingStrategy> validateCompassStrategies({
       continue;
     }
 
-    String segmentTimestamp = '';
-    for (final segment in normalizedSegments) {
-      if (segment.text.contains(normalizedQuote)) {
-        segmentTimestamp = segment.timestamp;
-        break;
-      }
-    }
-
-    final timestamp = _validatedTimestamp(
-          segmentTimestamp,
-          durationSeconds,
-        ).isNotEmpty
-        ? _validatedTimestamp(segmentTimestamp, durationSeconds)
-        : _validatedTimestamp(
-            (raw['timestamp'] ?? '').toString(),
-            durationSeconds,
-          );
-
+    final timestamp = _findVerifiedTimestamp(
+      timestampSource,
+      normalizedQuote,
+      durationSeconds,
+    );
     final dedupeKey = '$id|$normalizedQuote|$timestamp';
     if (!seen.add(dedupeKey)) continue;
 
@@ -116,7 +117,9 @@ List<TeachingStrategy> validateCompassStrategies({
   accepted.sort((a, b) {
     final aTime = parseCompassTimestamp(a.timestamp) ?? 0x7fffffff;
     final bTime = parseCompassTimestamp(b.timestamp) ?? 0x7fffffff;
-    return aTime != bTime ? aTime.compareTo(bTime) : a.compassId!.compareTo(b.compassId!);
+    return aTime != bTime
+        ? aTime.compareTo(bTime)
+        : a.compassId!.compareTo(b.compassId!);
   });
   return accepted;
 }
