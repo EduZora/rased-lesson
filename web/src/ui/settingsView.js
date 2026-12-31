@@ -453,6 +453,22 @@ export function renderSettingsView(container, app) {
     keyToggleBtn.innerHTML = icon(isPassword ? 'eye-off' : 'eye', 18);
   });
 
+  // A newly typed candidate is unverified until the single test-and-save action succeeds.
+  keyInput?.addEventListener('input', () => {
+    const candidate = keyInput.value.trim();
+    const accepted = String(app.getState().settings.apiKey || '').trim();
+    if (candidate && candidate !== accepted) {
+      showApiStatus(
+        'تم تعديل نص المفتاح. هذا المفتاح غير مختبر ولن يُحفظ أو يُستخدم. سيظل المفتاح المحفوظ السابق كما هو حتى ينجح الاختبار.',
+        'warning'
+      );
+    } else if (candidate === accepted && accepted) {
+      showApiStatus('هذا هو المفتاح المحفوظ بعد اختبار ناجح.', 'success');
+    } else if (!candidate) {
+      showApiStatus('لا يوجد مفتاح جديد جاهز للاختبار. لم يتغير المفتاح المحفوظ.', 'info');
+    }
+  });
+
   // Storage preference only affects the next successfully verified key.
   rememberCheck?.addEventListener('change', () => {
     app.updateSettings({ rememberApiKey: rememberCheck.checked });
