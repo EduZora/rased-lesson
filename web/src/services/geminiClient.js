@@ -1169,11 +1169,11 @@ function resolveVerifiedSegmentTimes(originalText, timestampSource, durationSeco
 
   const prefix = words.slice(0, Math.min(5, words.length)).join(' ');
   const suffix = words.slice(-Math.min(5, words.length)).join(' ');
-  const header = /^\\[((?:\\d{1,2}:)?\\d{1,2}:\\d{2})\\s*-\\s*((?:\\d{1,2}:)?\\d{1,2}:\\d{2})(?:\\s*\\|[^\\]]*)?\\]\\s*(.*)$/;
+  const header = /^\[((?:\d{1,2}:)?\d{1,2}:\d{2})\s*-\s*((?:\d{1,2}:)?\d{1,2}:\d{2})(?:\s*\|[^\]]*)?\]\s*(.*)$/;
   let startTime = '';
   let endTime = '';
 
-  for (const line of String(timestampSource).split(/\\r?\\n/)) {
+  for (const line of String(timestampSource).split(/\r?\n/)) {
     const match = header.exec(line.trim());
     if (!match) continue;
     const lineText = normalizeEvidenceText(match[3] || '');
