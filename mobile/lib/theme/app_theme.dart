@@ -455,6 +455,24 @@ class AppTheme {
 
   static Color categoryColor(String category) {
     final normalized = category.trim().toLowerCase();
+    switch (normalized) {
+      case 'التعاون والحوار':
+        return primaryTeal;
+      case 'التفكير والتحليل':
+        return secondaryIndigo;
+      case 'التقويم والمراجعة':
+        return accentAmber;
+      case 'الحركة والمشاركة':
+        return const Color(0xFF0284C7);
+      case 'القراءة والفهم':
+        return const Color(0xFF7C3AED);
+      case 'التنظيم والتلخيص':
+        return const Color(0xFF0D9488);
+      case 'الإبداع وتوليد الأفكار':
+        return const Color(0xFF9333EA);
+      case 'الكتابة والتأمل':
+        return const Color(0xFFB45309);
+    }
     if (normalized.contains('تعاوني') ||
         normalized.contains('مشارك') ||
         normalized.contains('أقران') ||
