@@ -98,6 +98,7 @@ def build_transcript_text(variant: str = "standard") -> str:
         "صباح الخير جميعًا. Good morning everyone. قبل أن نفتح الكتاب، فكّروا فرديًا لمدة دقيقة "
         "ثم ناقشوا مع زميلكم: ماذا يحدث لنبات يعيش في الظلام؟ "
         "Today we explore photosynthesis inside chloroplasts and stomata. "
+        "أجبوا بسرية، ثم اكشفوا الأوراق وناقشوا وصححوا الإجابات. "
         "لا تنسوا تعبئة تذكرة الخروج قبل نهاية الحصة."
     )
 
@@ -426,10 +427,11 @@ def build_analysis_payload(variant: str = "standard") -> dict[str, Any]:
                 "confidence": "high",
             },
             {
-                "name": "تذكرة الخروج",
+                "compassId": 5,
+                "name": "المواجهة (اكشف أوراقك)",
                 "category": "تقويم تكويني",
-                "description": "تقويم سريع للفهم الفردي في ختام الحصة.",
-                "evidenceQuote": "لا تنسوا تعبئة تذكرة الخروج قبل نهاية الحصة.",
+                "description": "إجابة فردية سرية يتبعها كشف متزامن للأوراق ومناقشة وتصحيح.",
+                "evidenceQuote": "أجبوا بسرية، ثم اكشفوا الأوراق وناقشوا وصححوا الإجابات.",
                 "timestamp": "04:20",
                 "confidence": "high",
             },
