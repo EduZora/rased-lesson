@@ -426,7 +426,7 @@ export function renderSettingsView(container, app) {
   function refreshKeyBadge(hasKey) {
     if (!keyBadge) return;
     keyBadge.className = `badge ${hasKey ? 'badge-mode-live' : 'badge-mode-demo'}`;
-    keyBadge.textContent = hasKey ? 'مفتاح محفوظ' : 'غير مُعدّ (وضع التجربة)';
+    keyBadge.textContent = hasKey ? 'مفتاح محفوظ ومختبر' : 'لا يوجد مفتاح صالح محفوظ';
   }
 
   async function refreshStorageMeterUI() {
@@ -453,7 +453,7 @@ export function renderSettingsView(container, app) {
     keyToggleBtn.innerHTML = icon(isPassword ? 'eye-off' : 'eye', 18);
   });
 
-    // Storage preference only affects the next successfully verified key.
+  // Storage preference only affects the next successfully verified key.
   rememberCheck?.addEventListener('change', () => {
     app.updateSettings({ rememberApiKey: rememberCheck.checked });
     app.showToast(
@@ -499,10 +499,22 @@ export function renderSettingsView(container, app) {
         );
         app.showToast('تم التحقق من مفتاح Gemini وحفظه.', 'success');
       } else {
-        showApiStatus(
-          `${result.message || 'فشل اختبار المفتاح.'} لم يتم حفظ المفتاح أو استبدال المفتاح المحفوظ.`,
-          'error'
-        );
+        const currentKey = String(app.getState().settings.apiKey || '').trim();
+        const authRejected = [400, 401, 403].includes(Number(result.statusCode));
+        if (candidateKey === currentKey && authRejected) {
+          app.clearApiKey();
+          keyInput.value = '';
+          refreshKeyBadge(false);
+          showApiStatus(
+            `${result.message || 'رفضت Google المفتاح.'} أُزيل المفتاح المحفوظ لأنه لم يعد مقبولًا. أدخل مفتاحًا صالحًا واختبره من جديد.`,
+            'error'
+          );
+        } else {
+          showApiStatus(
+            `${result.message || 'فشل اختبار المفتاح.'} لم يتم حفظ المفتاح أو استبدال المفتاح المحفوظ.`,
+            'error'
+          );
+        }
       }
     } catch (err) {
       showApiStatus(
