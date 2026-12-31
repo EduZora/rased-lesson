@@ -14,7 +14,7 @@
 
 import { formatDuration, normalizeLesson } from '../models/schema.js';
 import { COMPASS_STRATEGIES, formatCompassCatalogForPrompt } from '../data/compassStrategies.js';
-import { validateCompassStrategies } from './compassStrategyMatcher.js';
+import { normalizeEvidenceText, validateCompassStrategies } from './compassStrategyMatcher.js';
 import { stripMimeCodecs } from './mediaInfo.js';
 
 export const V1_BASE = 'https://generativelanguage.googleapis.com/v1';
@@ -1162,6 +1162,46 @@ function decodeStructuredAnalysis(interactionJson) {
   );
 }
 
+function resolveVerifiedSegmentTimes(originalText, timestampSource, durationSeconds) {
+  const normalized = normalizeEvidenceText(originalText);
+  const words = normalized.split(/\s+/).filter(Boolean);
+  if (!timestampSource || words.length < 2) return { startTime: '', endTime: '' };
+
+  const prefix = words.slice(0, Math.min(5, words.length)).join(' ');
+  const suffix = words.slice(-Math.min(5, words.length)).join(' ');
+  const header = /^\\[((?:\\d{1,2}:)?\\d{1,2}:\\d{2})\\s*-\\s*((?:\\d{1,2}:)?\\d{1,2}:\\d{2})(?:\\s*\\|[^\\]]*)?\\]\\s*(.*)$/;
+  let startTime = '';
+  let endTime = '';
+
+  for (const line of String(timestampSource).split(/\\r?\\n/)) {
+    const match = header.exec(line.trim());
+    if (!match) continue;
+    const lineText = normalizeEvidenceText(match[3] || '');
+    if (!lineText) continue;
+
+    if (!startTime && lineText.includes(prefix)) startTime = match[1];
+    if (lineText.includes(suffix)) endTime = match[2];
+  }
+
+  if (startTime && endTime) {
+    const startSeconds = parseTimestampSeconds(startTime);
+    const endSeconds = parseTimestampSeconds(endTime);
+    if (startSeconds == null || endSeconds == null || endSeconds < startSeconds ||
+        (durationSeconds > 0 && endSeconds > durationSeconds)) {
+      return { startTime: '', endTime: '' };
+    }
+  }
+  return { startTime, endTime };
+}
+
+function parseTimestampSeconds(value) {
+  const parts = String(value || '').split(':').map(Number);
+  if (parts.some((part) => !Number.isFinite(part))) return null;
+  if (parts.length === 2) return parts[0] * 60 + parts[1];
+  if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+  return null;
+}
+
 function buildNormalizedLessonFromAnalysis({
   analysis,
   rawTranscript,
@@ -1184,12 +1224,35 @@ function buildNormalizedLessonFromAnalysis({
     rawClass.subject = String(subjectHint).trim();
   }
 
-  const rawSegments = Array.isArray(analysis?.segments) ? [...analysis.segments] : [];
+  const normalizedTranscript = normalizeEvidenceText(rawTranscript || '');
+  const rawSegments = (Array.isArray(analysis?.segments) ? analysis.segments : [])
+    .filter((segment) => {
+      const originalText = String(segment?.originalText || '').trim();
+      const normalizedSegment = normalizeEvidenceText(originalText);
+      return normalizedSegment.length >= 4 && normalizedTranscript.includes(normalizedSegment);
+    })
+    .map((segment, index) => {
+      const originalText = String(segment.originalText || '').trim();
+      const verifiedTimes = resolveVerifiedSegmentTimes(
+        originalText,
+        timestampSource,
+        safeDuration,
+      );
+      return {
+        ...segment,
+        id: String(segment.id || `seg-${index + 1}`),
+        startTime: verifiedTimes.startTime,
+        endTime: verifiedTimes.endTime,
+        originalText,
+      };
+    });
+
   if (rawSegments.length === 0 && rawTranscript && rawTranscript.trim()) {
     rawSegments.push({
       id: 'seg-1',
-      startTime: '00:00',
-      endTime: formatDuration(safeDuration),
+      startTime: '',
+      endTime: '',
+      sectionTitle: 'النص المعتمد',
       detectedLanguage: rawClass.detectedLanguage || 'mixed',
       arabicText: rawTranscript.trim(),
       originalText: rawTranscript.trim(),
