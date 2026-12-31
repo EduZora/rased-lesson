@@ -426,10 +426,10 @@ export function renderImportView(container, app) {
             <div class="alert-banner alert-warning" style="padding:0.85rem;">
               ${icon('key', 18)}
               <div class="stack-sm" style="gap:4px;">
-                <strong style="font-size:0.85rem;">لم يُحفظ مفتاح Gemini API بعد</strong>
+                <strong style="font-size:0.85rem;">لا يلزم مفتاح لبدء التحليل من التفريغ</strong>
                 <span style="font-size:0.8rem;">
-                  يمكنك تجربة زر «تشغيل تحليل تجريبي» الآن أو
-                  <button type="button" class="btn-ghost" data-action="go-settings" style="border:0; padding:0; text-decoration:underline; color:var(--warning-ink); font-weight:700;">إضافة المفتاح من الإعدادات</button>.
+                  استخدم التحليل المحلي الأولي أو لوحة ChatGPT / Gemini / Claude. المفتاح مطلوب فقط للتحليل المباشر عبر Gemini API؛ ويمكنك
+                  <button type="button" class="btn-ghost" data-action="go-settings" style="border:0; padding:0; text-decoration:underline; color:var(--warning-ink); font-weight:700;">إضافته من الإعدادات</button>.
                 </span>
               </div>
             </div>
