@@ -3,7 +3,7 @@
  * NEVER caches cross-origin requests, Gemini API traffic, or non-GET requests.
  */
 
-const CACHE_VERSION = 'rased-web-v2';
+const CACHE_VERSION = 'rased-web-v3';
 const SHELL_ASSETS = [
   './',
   './index.html',
@@ -25,6 +25,9 @@ const SHELL_ASSETS = [
   './src/utils/dom.js',
   './src/services/exporter.js',
   './src/services/geminiClient.js',
+  './src/services/localAnalysis.js',
+  './src/services/providerBridge.js',
+  './src/services/youtube.js',
   './src/services/mediaInfo.js',
   './src/services/recorder.js',
   './src/services/storage.js',
