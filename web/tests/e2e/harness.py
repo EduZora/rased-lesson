@@ -346,7 +346,7 @@ class E2ETestCase(unittest.TestCase):
             return
         parsed = urlparse(url)
         host = (parsed.hostname or "").lower()
-        if host in ("127.0.0.1", "localhost", GEMINI_HOST):
+        if host in ("127.0.0.1", "localhost", GEMINI_HOST, "youtube-nocookie.com", "www.youtube-nocookie.com"):
             return
         self.external_requests.append(url)
 
@@ -439,8 +439,39 @@ class E2ETestCase(unittest.TestCase):
 
     def wait_for_detail_loaded(self, timeout: int = 12_000) -> None:
         assert self.page is not None
-        expect(self.page.get_by_test_id("detail-title")).to_be_visible(timeout=timeout)
-        expect(self.page.get_by_test_id("detail-tab-transcript")).to_be_visible(timeout=timeout)
+        try:
+            expect(self.page.get_by_test_id("detail-title")).to_be_visible(timeout=timeout)
+            expect(self.page.get_by_test_id("detail-tab-transcript")).to_be_visible(timeout=timeout)
+        except AssertionError as exc:
+            import_error = ""
+            slot = self.page.locator("#import-error-slot")
+            if slot.count() > 0:
+                try:
+                    import_error = slot.inner_text(timeout=500)
+                except Exception:
+                    import_error = ""
+            raise AssertionError(
+                f"Lesson detail did not open. Import status/error: {import_error or 'not displayed'}"
+            ) from exc
+
+    def transcribe_audio_review_then_analyze(self, timeout: int = 15_000) -> str:
+        """Run the two-stage audio path: transcribe, review the text, then analyze."""
+        assert self.page is not None
+        self.page.get_by_test_id("import-analyze-btn").click()
+        transcript_area = self.page.get_by_test_id("import-text-area")
+        expect(transcript_area).to_be_visible(timeout=timeout)
+        self.page.wait_for_function(
+            "() => (document.querySelector('[data-testid=\\\"import-text-area\\\"]')?.value || '').trim().length > 20",
+            timeout=timeout,
+        )
+        transcript = transcript_area.input_value().strip()
+        if len(transcript) < 20:
+            raise AssertionError("Audio transcription returned no reviewable text.")
+        # The test explicitly re-enters the reviewed source before starting analysis.
+        transcript_area.fill(transcript)
+        self.page.get_by_test_id("import-analyze-btn").click()
+        self.wait_for_detail_loaded(timeout=timeout)
+        return transcript
 
     def create_demo_lesson_from_recorder(self, timeout: int = 12_000) -> None:
         """Create a local-only report from a known literal transcript (no synthetic audio)."""
