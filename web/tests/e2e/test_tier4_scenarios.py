@@ -127,6 +127,10 @@ class Tier4ScenariosTest(E2ETestCase):
 
         # Create demo lesson and annotate
         self.nav("import")
+        page.get_by_test_id("import-tab-text").click()
+        page.get_by_test_id("import-text-area").fill(
+            "ما وظيفة الغشاء؟ فكّر بمفردك في الإجابة، ثم زاوج زميلك، وبعد ذلك شارك الفكرة مع الجميع."
+        )
         page.get_by_test_id("import-demo-btn").click()
         self.wait_for_detail_loaded()
         created_title = page.get_by_test_id("detail-title").inner_text().strip()
