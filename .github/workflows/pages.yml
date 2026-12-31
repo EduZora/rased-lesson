@@ -7,6 +7,11 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# Keep the newest validation run for each branch/PR; older runs are superseded.
+concurrency:
+  group: rased-validation-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
