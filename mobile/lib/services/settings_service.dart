@@ -6,9 +6,9 @@ import '../models/enums.dart';
 
 /// Manages persistent app preferences and secure storage for the Gemini API key.
 ///
-/// The API key is stored in [FlutterSecureStorage] with a safe fallback to
-/// [SharedPreferences] if the platform keystore is unavailable (for example in
-/// emulators or headless test environments).
+/// The API key is stored only in [FlutterSecureStorage]. If platform secure
+/// storage is unavailable, saving fails closed rather than writing the key to
+/// ordinary [SharedPreferences]. Legacy plaintext fallback values are removed.
 class SettingsService {
   SettingsService({
     FlutterSecureStorage? secureStorage,
