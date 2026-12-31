@@ -76,7 +76,7 @@ void main() {
           },
         ],
         transcript: transcript,
-        segments: const [],
+        timestampSource: '',
       );
       expect(results, hasLength(1));
       expect(results.single.timestamp, isEmpty);
