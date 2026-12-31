@@ -440,17 +440,14 @@ class E2ETestCase(unittest.TestCase):
         expect(self.page.get_by_test_id("detail-tab-transcript")).to_be_visible(timeout=timeout)
 
     def create_demo_lesson_from_recorder(self, timeout: int = 12_000) -> None:
-        """Run the real 3-step studio flow: rec-demo-simulate -> rec-analyze -> import-demo-btn."""
+        """Create a local-only report from a known literal transcript (no synthetic audio)."""
         assert self.page is not None
-        self.nav("record")
-        self.page.get_by_test_id("rec-demo-simulate").click()
-        expect(self.page.locator("#view-root .badge-mode-demo", has_text="محاكاة تجريبية")).to_be_visible(timeout=timeout)
-        analyze_btn = self.page.get_by_test_id("rec-analyze")
-        expect(analyze_btn).to_be_visible(timeout=timeout)
-        analyze_btn.click()
-        demo_btn = self.page.get_by_test_id("import-demo-btn")
-        expect(demo_btn).to_be_visible(timeout=timeout)
-        demo_btn.click()
+        self.nav("import")
+        self.page.get_by_test_id("import-tab-text").click()
+        self.page.get_by_test_id("import-text-area").fill(
+            "فكّر بمفردك في السؤال، ثم زاوج زميلك، وبعد ذلك شارك الفكرة مع الجميع. ما الذي تعلمته؟"
+        )
+        self.page.get_by_test_id("import-demo-btn").click()
         self.wait_for_detail_loaded(timeout=timeout)
 
     def count_storage_lessons(self) -> int:
