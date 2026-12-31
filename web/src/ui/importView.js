@@ -13,6 +13,7 @@ import {
   ANALYSIS_MODEL,
   TRANSCRIBE_MODEL,
   analyzeMedia,
+  transcribeMedia,
   analyzeTranscriptText,
 } from '../services/geminiClient.js';
 import {
@@ -73,6 +74,8 @@ export function renderImportView(container, app) {
     titleHint: '',
     subjectHint: '',
     pastedText: '',
+    annotatedTranscript: '',
+    transcriptionNeedsReview: false,
     selectedMedia: null, // { blob, fileName, mimeType, durationSeconds, isVideo, sourceType }
     previewUrl: '',
     isAnalyzing: false,
@@ -249,6 +252,12 @@ export function renderImportView(container, app) {
                 style="min-height: 220px;"
                 placeholder="الصق هنا نص الحصة باللغة العربية أو الإنجليزية أو كليهما معًا..."
               >${escapeHtml(session.pastedText)}</textarea>
+              ${session.transcriptionNeedsReview ? `
+                <div class="alert-banner alert-warning" role="note">
+                  ${icon('alert-triangle', 17)}
+                  <span>اكتمل تفريغ الملف الصوتي، لكن النص قد يحتوي أخطاء في الكلمات والمصطلحات. صحّحه هنا؛ بعد ذلك اضغط «تحليل النص بعد المراجعة». لن يبدأ التحليل التربوي قبل اعتماد النص، وسيظل ملف الصوت الأصلي محفوظًا مع التقرير.</span>
+                </div>
+              ` : ''}
               ${session.selectedMedia?.sourceType === 'recording' && session.pastedText ? `
                 <div class="alert-banner alert-warning" role="note">
                   ${icon('alert-triangle', 17)}
@@ -333,7 +342,7 @@ export function renderImportView(container, app) {
               id="import-analyze-btn"
             >
               ${icon('sparkles', 18)}
-              <span>تحليل الحصة الآن</span>
+              <span>تحليل النص / تفريغ الصوت</span>
             </button>
 
             <button
@@ -589,14 +598,16 @@ export function renderImportView(container, app) {
       `;
     } else {
       pipelineCard.innerHTML = `
-        <span class="field-label">مسار معالجة الصوت (مرحلتان)</span>
+        <span class="field-label">مسار معالجة الصوت (مع مراجعة قبل التحليل)</span>
         <div class="row-wrap" style="gap:6px;">
           <span class="badge badge-lang-en">1. ${escapeHtml(TRANSCRIBE_MODEL)}</span>
           <span class="text-subtle">←</span>
-          <span class="badge badge-lang-ar">2. ${escapeHtml(ANALYSIS_MODEL)}</span>
+          <span class="badge badge-info">2. مراجعة وتصحيح النص</span>
+          <span class="text-subtle">←</span>
+          <span class="badge badge-lang-ar">3. ${escapeHtml(ANALYSIS_MODEL)}</span>
         </div>
         <span class="field-hint">
-          المرحلة الأولى للتفريغ الصوتي الدقيق (<span class="ltr">v1beta</span>)، والمرحلة الثانية للتحليل التربوي والملخص والاستراتيجيات (<span class="ltr">v1</span>).
+          لا يصدر التقرير مباشرة بعد التفريغ: راجع الكلمات التي التقطها النموذج وصححها أولًا، ثم ابدأ التحليل من النص المعتمد. يُحذف الملف المؤقت بعد التفريغ ويظل الأصل محفوظًا محليًا.
         </span>
       `;
     }
@@ -675,6 +686,7 @@ export function renderImportView(container, app) {
     panelYouTube?.classList.toggle('hidden', !isYouTube);
     renderError('');
     updatePipelinePreview();
+    updateAnalyzeButtonLabel();
   }
 
   function setMode(nextMode) {
@@ -686,12 +698,30 @@ export function renderImportView(container, app) {
     modeVerbatimBtn?.setAttribute('aria-pressed', !isSmart ? 'true' : 'false');
   }
 
+  function updateAnalyzeButtonLabel() {
+    if (!analyzeBtn) return;
+    const label = analyzeBtn.querySelector('span');
+    if (!label) return;
+    if (session.tab === 'file' && session.selectedMedia?.blob && !session.selectedMedia.isVideo && !session.pastedText.trim()) {
+      label.textContent = 'تفريغ الصوت لمراجعته';
+    } else if (session.tab === 'text' && session.selectedMedia?.blob && session.transcriptionNeedsReview) {
+      label.textContent = 'تحليل النص بعد المراجعة';
+    } else if (session.tab === 'text') {
+      label.textContent = 'تحليل النص الآن';
+    } else if (session.tab === 'file' && session.selectedMedia?.isVideo) {
+      label.textContent = 'تحليل الفيديو الآن';
+    } else {
+      label.textContent = 'تحليل الحصة الآن';
+    }
+  }
+
   function setAnalyzing(active, label = '', ratio = 0) {
     session.isAnalyzing = active;
     if (progressCard) progressCard.classList.toggle('hidden', !active);
     if (analyzeBtn) analyzeBtn.disabled = active;
     if (demoBtn) demoBtn.disabled = active;
     if (cancelBtn) cancelBtn.disabled = !active;
+    updateAnalyzeButtonLabel();
     if (active) {
       updateProgress(label || 'جارٍ التجهيز…', ratio);
     }
@@ -746,6 +776,7 @@ export function renderImportView(container, app) {
       sourceType: meta.isVideo ? 'videoFile' : 'audioFile',
     };
     renderFilePreview();
+    updateAnalyzeButtonLabel();
   }
 
   async function persistLessonWithOptionalMedia(lesson, media) {
@@ -834,10 +865,41 @@ export function renderImportView(container, app) {
 
     try {
       let lesson;
+      if (!isText && session.selectedMedia?.blob && !session.selectedMedia.isVideo && !session.pastedText.trim()) {
+        const media = session.selectedMedia;
+        const transcription = await transcribeMedia({
+          apiKey,
+          blob: media.blob,
+          fileName: media.fileName,
+          mimeType: media.mimeType,
+          durationSeconds: media.durationSeconds,
+          mode: session.mode,
+          customVocabulary: currentSettings.customVocabulary || [],
+          signal: controller.signal,
+          onProgress: (msg, ratio) => {
+            if (session.mounted) updateProgress(msg, ratio);
+          },
+        });
+        if (!session.mounted) return;
+        session.pastedText = transcription.rawTranscript;
+        session.annotatedTranscript = transcription.annotatedTranscript;
+        session.transcriptionNeedsReview = true;
+        if (textArea) textArea.value = session.pastedText;
+        updateWordCount();
+        setAnalyzing(false);
+        session.abortController = null;
+        setTab('text');
+        updateAnalyzeButtonLabel();
+        app.showToast('اكتمل التفريغ فقط. راجع النص وصحح الأخطاء ثم ابدأ التحليل.', 'success');
+        textArea?.focus();
+        return;
+      }
+
       if (isText) {
         lesson = await analyzeTranscriptText({
           apiKey,
           text: session.pastedText.trim(),
+          timestampSource: session.annotatedTranscript,
           translateToArabic: session.translateToArabic,
           customVocabulary: currentSettings.customVocabulary || [],
           titleHint: session.titleHint.trim(),
@@ -1072,6 +1134,7 @@ export function renderImportView(container, app) {
   textArea?.addEventListener('input', () => {
     session.pastedText = textArea.value;
     updateWordCount();
+    updateAnalyzeButtonLabel();
   });
 
   titleInput?.addEventListener('input', () => {
@@ -1167,4 +1230,5 @@ export function renderImportView(container, app) {
   updateWordCount();
   renderFilePreview();
   updatePipelinePreview();
+  updateAnalyzeButtonLabel();
 }
