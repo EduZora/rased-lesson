@@ -255,8 +255,7 @@ class Tier2BoundariesTest(E2ETestCase):
                 "buffer": make_wav_bytes(1.0),
             }
         )
-        page.get_by_test_id("import-analyze-btn").click()
-        self.wait_for_detail_loaded()
+        reviewed_transcript = self.transcribe_audio_review_then_analyze()
 
         multipart_reqs = self.gemini.requests_matching(
             method="POST",
@@ -298,7 +297,11 @@ class Tier2BoundariesTest(E2ETestCase):
 
         self.nav("import")
         page.get_by_test_id("import-tab-text").click()
-        page.get_by_test_id("import-text-area").fill("درس طويل لاختبار عدم الاقتطاع في جميع صيغ التصدير.")
+        large_transcript = "\\n".join(
+            f"Original bilingual segment {i + 1}: detailed classroom explanation marker LARGE_SEG_{i + 1:02d}."
+            for i in range(12)
+        )
+        page.get_by_test_id("import-text-area").fill(large_transcript)
         page.get_by_test_id("import-analyze-btn").click()
         self.wait_for_detail_loaded()
 
