@@ -95,10 +95,12 @@ def build_transcript_text(variant: str = "standard") -> str:
             "والتمثيل الضوئي في المختبر."
         )
     return (
-        "صباح الخير جميعًا. Good morning everyone. قبل أن نفتح الكتاب، فكّروا فرديًا لمدة دقيقة "
-        "ثم ناقشوا مع زميلكم: ماذا يحدث لنبات يعيش في الظلام؟ "
-        "Today we explore photosynthesis inside chloroplasts and stomata. "
+        "صباح الخير جميعًا. Good morning everyone. "
+        "Think individually for one minute, then discuss with your partner: what happens to a plant living in the dark? "
+        "قبل أن نفتح الكتاب، فكّروا فرديًا لمدة دقيقة ثم ناقشوا مع زميلكم: ماذا يحدث لنبات يعيش في الظلام؟ "
+        "Today we explore Photosynthesis inside chloroplasts and stomata openings. "
         "أجبوا بسرية، ثم اكشفوا الأوراق وناقشوا وصححوا الإجابات. "
+        "Do not forget to fill in the exit ticket before the end of class with one term and one open question. "
         "لا تنسوا تعبئة تذكرة الخروج قبل نهاية الحصة."
     )
 
