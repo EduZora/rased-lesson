@@ -3,7 +3,7 @@
  * NEVER caches cross-origin requests, Gemini API traffic, or non-GET requests.
  */
 
-const CACHE_VERSION = 'rased-web-v3';
+const CACHE_VERSION = 'rased-web-v4';
 const SHELL_ASSETS = [
   './',
   './index.html',
