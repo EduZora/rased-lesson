@@ -137,6 +137,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
         _testSuccess = false;
         _testMessage = e.messageAr;
       });
+    } on StateError catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _testSuccess = false;
+        _testMessage = e.message.replaceFirst('Bad state: ', '');
+      });
     } catch (_) {
       if (!mounted) return;
       setState(() {
