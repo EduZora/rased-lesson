@@ -88,8 +88,7 @@ class Tier3CrossFeatureTest(E2ETestCase):
                 "buffer": make_wav_bytes(1.0),
             }
         )
-        page.get_by_test_id("import-analyze-btn").click()
-        self.wait_for_detail_loaded()
+        reviewed_transcript = self.transcribe_audio_review_then_analyze()
 
         # Verify strict Gemini contract
         assert_no_forbidden_headers(self.gemini.recorded)
