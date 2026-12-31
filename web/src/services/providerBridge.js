@@ -139,16 +139,33 @@ export function normalizeExternalAnalysis({
   }
 
   const rawSegments = Array.isArray(analysis.segments) ? analysis.segments : [];
-  const safeSegments = rawSegments.map((segment, index) => {
+  const normalizedSource = rawTranscript.normalize('NFKC').toLowerCase();
+  const safeSegments = rawSegments.flatMap((segment, index) => {
+    const originalText = String(segment?.originalText || segment?.arabicText || '').trim();
+    const normalizedSegment = originalText.normalize('NFKC').toLowerCase();
+    if (!normalizedSegment || !normalizedSource.includes(normalizedSegment)) return [];
     const sourceStart = hasSourceTimestamp(rawTranscript, segment?.startTime) ? String(segment.startTime) : '';
     const sourceEnd = hasSourceTimestamp(rawTranscript, segment?.endTime) ? String(segment.endTime) : '';
-    return {
+    return [{
       ...segment,
       id: String(segment?.id || `external-seg-${index + 1}`),
+      originalText,
       startTime: sourceStart,
       endTime: sourceEnd,
-    };
+    }];
   });
+  if (safeSegments.length === 0) {
+    safeSegments.push({
+      id: 'source-transcript',
+      startTime: '',
+      endTime: '',
+      speaker: '',
+      sectionTitle: 'التفريغ الأصلي',
+      detectedLanguage: analysis?.classification?.detectedLanguage || 'mixed',
+      arabicText: rawTranscript,
+      originalText: rawTranscript,
+    });
+  }
 
   const strategies = validateCompassStrategies({
     strategies: analysis.strategies,
