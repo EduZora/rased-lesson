@@ -7,6 +7,18 @@ import 'package:rased_lesson/models/lesson_analysis.dart';
 import 'package:rased_lesson/models/transcript_segment.dart';
 
 void main() {
+  group('AppSettings secure-key serialization', () {
+    test('does not export or restore the Gemini API key through JSON', () {
+      const settings = AppSettings(apiKey: 'do-not-export-this-key');
+      final json = settings.toJson();
+      expect(json.containsKey('apiKey'), isFalse);
+      expect(
+        AppSettings.fromJson({'apiKey': 'legacy-plain-text-key'}).apiKey,
+        isEmpty,
+      );
+    });
+  });
+
   group('Enums', () {
     test('LessonLanguage.fromCode parses codes, aliases, and fallback', () {
       expect(LessonLanguage.fromCode('ar'), LessonLanguage.ar);
