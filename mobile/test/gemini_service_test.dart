@@ -677,7 +677,7 @@ void main() {
     });
 
     test('does not manufacture a timestamp when word_info annotations have no source offsets', () {
-      const formatted = GeminiService.extractAnnotatedTranscript({
+      final formatted = GeminiService.extractAnnotatedTranscript({
         'steps': [
           {
             'type': 'model_output',
