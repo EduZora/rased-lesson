@@ -148,7 +148,7 @@ export function renderSettingsView(container, app) {
           <span class="switch-track"><span class="switch-thumb"></span></span>
           <span class="stack-sm" style="gap: 0;">
             <span class="font-bold" style="font-size: var(--text-sm);">تذكّر المفتاح على هذا الجهاز</span>
-            <span class="text-subtle" style="font-size: var(--text-xs);">يُطبّق هذا الخيار بعد نجاح الاختبار فقط. عند تعطيله يُحفظ المفتاح للجلسة الحالية؛ وعند تفعيله يبقى على هذا الجهاز.</span>
+            <span class="text-subtle" style="font-size: var(--text-xs);">يُطبّق هذا الخيار بعد نجاح الاختبار فقط. عند تعطيله يُحفظ المفتاح للجلسة الحالية؛ وعند تفعيله يبقى على هذا الجهاز. قد تحتاج إلى إعادة إدخال مفتاح من إصدار سابق واختباره مرة واحدة.</span>
           </span>
         </label>
 
