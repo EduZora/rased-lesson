@@ -57,15 +57,16 @@ function buildAnalysisObject(overrides = {}) {
         sectionTitle: 'المقدمة',
         detectedLanguage: 'mixed',
         arabicText: 'اليوم نشرح التمثيل الضوئي.',
-        originalText: 'Today we explain photosynthesis.',
+        originalText: 'Think independently, pair with a classmate, then share your ideas with everyone.',
       },
     ],
     strategies: [
       {
-        name: 'فكّر-زاوج-شارك',
-        category: 'التعلّم التعاوني',
+        compassId: 1,
+        name: 'فكّر، زاوج، شارك',
+        category: 'التفكير والتحليل',
         description: 'مناقشة ثنائية قبل المشاركة.',
-        evidenceQuote: 'ناقشوا مع زميلكم',
+        evidenceQuote: 'Think independently, pair with a classmate, then share your ideas with everyone.',
         timestamp: '00:00',
         confidence: 'high',
       },
@@ -356,7 +357,7 @@ describe('analyzeMedia pipelines', () => {
             'Chloroplast',
             'ATP',
           ]);
-          return jsonRes(wrapSteps('Today we explain ATP and Chloroplast.'));
+          return jsonRes(wrapSteps('Think independently, pair with a classmate, then share your ideas with everyone.'));
         }
         if (url === `${V1_BASE}/interactions`) {
           const parsed = JSON.parse(init.body);
