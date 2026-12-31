@@ -227,7 +227,7 @@ export function renderRecordView(container, app) {
     recorder: new RecorderController(),
     mode: settings.transcriptionMode === 'verbatim' ? 'verbatim' : 'smart',
     deviceId: '',
-    enableCaptions: false,
+    enableCaptions: Boolean(speechSupported),
     titleHint: '',
     subjectHint: '',
     draftCaption: '',
@@ -379,7 +379,7 @@ export function renderRecordView(container, app) {
 
           <div id="rec-caption-box" class="card card-compact hidden" style="width:100%; max-width:720px; text-align:start;">
             <div class="row-between" style="margin-bottom:0.35rem;">
-              <span class="badge badge-info">معاينة مسودة فورية قبل تحليل Gemini</span>
+              <span class="badge badge-info">التقاط تفريغ أولي تلقائي أثناء التسجيل</span>
               <span class="field-hint">تعتمد على المتصفح</span>
             </div>
             <p id="rec-caption-text" class="text-muted" style="font-size:0.9rem; line-height:1.6;">
@@ -454,7 +454,7 @@ export function renderRecordView(container, app) {
 
           <div class="settings-row" style="padding-block: 0.5rem; border-top: 1px solid var(--border); padding-top: 0.85rem;">
             <label class="switch" for="rec-captions-toggle">
-              <input type="checkbox" id="rec-captions-toggle" ${!speechSupported ? 'disabled' : ''} />
+              <input type="checkbox" id="rec-captions-toggle" ${speechSupported ? 'checked' : 'disabled'} />
               <span class="switch-track"><span class="switch-thumb"></span></span>
               <span class="field-label" style="font-weight:500;">
                 معاينة مسودة فورية قبل تحليل Gemini
@@ -462,8 +462,8 @@ export function renderRecordView(container, app) {
             </label>
             <span class="field-hint" style="width:100%;">
               ${speechSupported
-                ? 'تستخدم واجهة Web Speech في المتصفح لعرض مسودة نصية سريعة أثناء التسجيل فقط.'
-                : 'المتصفح الحالي لا يدعم Web Speech API — يعمل تحليل Gemini بدقة عالية بعد إيقاف التسجيل.'}
+                ? 'يلتقط المتصفح مسودة كلام أولية تلقائيًا. راجعها وصححها قبل اعتمادها؛ قد تختلف عن التسجيل الأصلي.'
+                : 'المتصفح الحالي لا يدعم التفريغ الفوري؛ سيظل ملف الصوت الأصلي محفوظًا ويمكن تفريغه عبر أحد محركات التحليل.'}
             </span>
           </div>
 
@@ -644,12 +644,12 @@ export function renderRecordView(container, app) {
       ` : ''}
 
       <div class="row-wrap" style="justify-content:flex-start;">
-        <button type="button" class="btn btn-primary" data-testid="rec-analyze" id="rec-analyze-btn">
+        <button type="button" class="btn btn-primary" data-testid="rec-analyze" id="rec-analyze-btn" ${res.isDemo ? 'disabled title="المحاكاة لا تحتوي تسجيلاً حقيقياً"' : ''}>
           ${icon('sparkles', 18)}
           <span>تحليل بالذكاء الاصطناعي</span>
         </button>
 
-        <button type="button" class="btn btn-outline" data-testid="rec-save-draft" id="rec-save-draft-btn">
+        <button type="button" class="btn btn-outline" data-testid="rec-save-draft" id="rec-save-draft-btn" ${res.isDemo ? 'disabled title="المحاكاة لا تحتوي تسجيلاً حقيقياً"' : ''}>
           ${icon('bookmark', 18)}
           <span>${session.savedDraftId ? 'تم الحفظ كمسودة (فتح الحصة)' : 'حفظ كمسودة محلية'}</span>
         </button>
@@ -821,8 +821,7 @@ export function renderRecordView(container, app) {
       durationSeconds: elapsedSec,
       isDemo: true,
     };
-    session.draftCaption =
-      'مرحبًا بكم في درس اليوم حول قانون أوم. فكّروا أولًا: ماذا يحدث لشدة التيار عند مضاعفة المقاومة مع ثبات الجهد؟';
+    session.draftCaption = '';
     if (captionText) captionText.textContent = session.draftCaption;
     updateControls();
     renderResultPanel();
@@ -894,10 +893,6 @@ export function renderRecordView(container, app) {
 
     if (session.isSimulating && st === 'recording') {
       const elapsedSec = (session.simElapsedMs + Math.max(0, Date.now() - session.simSegmentStartMs)) / 1000;
-      if (elapsedSec > 0.8 && captionText && !session.draftCaption.includes('قانون أوم')) {
-        session.draftCaption = 'مرحبًا بكم في درس اليوم حول قانون أوم… فكّروا أولًا مع زميلكم المجاور.';
-        captionText.textContent = session.draftCaption;
-      }
       for (let i = 0; i < BAR_COUNT; i += 1) {
         const wave =
           0.35 +
