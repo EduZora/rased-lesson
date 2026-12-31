@@ -11,6 +11,7 @@ export const SOURCE_TYPES = Object.freeze([
   'recording',
   'audioFile',
   'videoFile',
+  'youtubeVideo',
   'pastedText',
   'sample',
 ]);
@@ -26,6 +27,7 @@ export const SOURCE_TYPE_LABELS = Object.freeze({
   recording: 'تسجيل مباشر',
   audioFile: 'ملف صوتي',
   videoFile: 'ملف فيديو',
+  youtubeVideo: 'رابط YouTube',
   pastedText: 'نص ملصق',
   sample: 'درس نموذجي',
 });
@@ -116,6 +118,7 @@ function normalizeSourceType(code, isSample = false) {
   const norm = asString(code).trim().toLowerCase();
   if (norm === 'recording' || norm === 'mic' || norm === 'live') return 'recording';
   if (norm === 'videofile' || norm === 'video_file' || norm === 'video') return 'videoFile';
+  if (norm === 'youtubevideo' || norm === 'youtube' || norm === 'youtube_video') return 'youtubeVideo';
   if (
     norm === 'pastedtext' ||
     norm === 'pasted_text' ||
@@ -334,6 +337,7 @@ export function normalizeLesson(raw) {
     updatedAt,
     durationSeconds: asNonNegativeInt(src.durationSeconds, 0),
     sourceType,
+    sourceUrl: asNullableString(src.sourceUrl),
     mediaId: asNullableString(src.mediaId),
     mediaMimeType: asNullableString(src.mediaMimeType),
     mediaFileName: asNullableString(src.mediaFileName ?? src.originalFileName),
@@ -420,6 +424,7 @@ export function createEmptyLesson(overrides = {}) {
     updatedAt: nowIso,
     durationSeconds: 0,
     sourceType: 'pastedText',
+    sourceUrl: null,
     mediaId: null,
     mediaMimeType: null,
     mediaFileName: null,
