@@ -405,7 +405,7 @@ def build_analysis_payload(variant: str = "standard") -> dict[str, Any]:
                 "sectionTitle": "شرح البلاستيدات الخضراء",
                 "detectedLanguage": "mixed",
                 "arabicText": "اليوم نستكشف التمثيل الضوئي (Photosynthesis) داخل البلاستيدات الخضراء (Chloroplasts) وفتحات الثغور (Stomata).",
-                "originalText": "Today we explore photosynthesis inside chloroplasts and stomata openings.",
+                "originalText": "Today we explore Photosynthesis inside chloroplasts and stomata openings.",
             },
             {
                 "id": "mock-seg-3",
