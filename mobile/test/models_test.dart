@@ -356,7 +356,7 @@ void main() {
   });
 
   group('AppSettings', () {
-    test('defaults and JSON round-trip work properly', () {
+    test('defaults and JSON round-trip exclude the secure API key', () {
       const defaults = AppSettings();
       expect(defaults.hasApiKey, isFalse);
       expect(defaults.transcriptionMode, TranscriptionMode.smart);
@@ -375,8 +375,10 @@ void main() {
       );
       expect(custom.hasApiKey, isTrue);
 
-      final restored = AppSettings.fromJson(custom.toJson());
-      expect(restored.apiKey, 'AIzaTestKey123');
+      final serialized = custom.toJson();
+      expect(serialized.containsKey('apiKey'), isFalse);
+      final restored = AppSettings.fromJson(serialized);
+      expect(restored.apiKey, isEmpty);
       expect(restored.transcriptionMode, TranscriptionMode.verbatim);
       expect(restored.showOriginalByDefault, isFalse);
       expect(restored.darkMode, isTrue);
