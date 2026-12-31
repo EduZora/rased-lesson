@@ -5,11 +5,8 @@
  * and an explicit zero-key demo analysis sandbox.
  */
 
-import {
-  computeLanguageBreakdown,
-  formatDuration,
-  normalizeLesson,
-} from '../models/schema.js';
+import { formatDuration, normalizeLesson } from '../models/schema.js';
+import { buildLocalTranscriptLesson } from '../services/localAnalysis.js';
 import {
   ANALYSIS_MODEL,
   TRANSCRIBE_MODEL,
@@ -31,334 +28,6 @@ function createUniqueId(prefix = 'lesson') {
     return `${prefix}-${globalThis.crypto.randomUUID()}`;
   }
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
-}
-
-function detectTextLanguage(text) {
-  const sample = String(text || '');
-  const arCount = (sample.match(/[\u0600-\u06FF]/g) || []).length;
-  const enCount = (sample.match(/[A-Za-z]/g) || []).length;
-  if (arCount === 0 && enCount > 0) return 'en';
-  if (enCount === 0) return 'ar';
-  const ratio = arCount / Math.max(1, arCount + enCount);
-  if (ratio > 0.78) return 'ar';
-  if (ratio < 0.22) return 'en';
-  return 'mixed';
-}
-
-function abortableSleep(ms, signal) {
-  return new Promise((resolve, reject) => {
-    if (signal?.aborted) {
-      reject(new DOMException('Aborted', 'AbortError'));
-      return;
-    }
-    const timer = setTimeout(() => {
-      if (signal) signal.removeEventListener('abort', onAbort);
-      resolve();
-    }, ms);
-    const onAbort = () => {
-      clearTimeout(timer);
-      reject(new DOMException('Aborted', 'AbortError'));
-    };
-    if (signal) signal.addEventListener('abort', onAbort, { once: true });
-  });
-}
-
-function extractDemoEnglishTerms(text) {
-  const stopWords = new Set([
-    'that', 'this', 'with', 'from', 'they', 'them', 'then', 'when', 'what',
-    'where', 'which', 'their', 'there', 'about', 'into', 'your', 'will',
-    'have', 'been', 'were', 'also', 'more', 'some', 'such', 'only', 'just',
-    'like', 'very', 'than', 'each', 'many', 'most', 'make', 'made', 'well',
-    'today', 'lesson', 'class', 'students', 'teacher', 'please', 'should',
-    'would', 'could', 'after', 'before', 'using', 'because',
-  ]);
-  const words = String(text || '').match(/[A-Za-z]{4,}/g) || [];
-  const seen = new Set();
-  const picked = [];
-  for (const w of words) {
-    const key = w.toLowerCase();
-    if (stopWords.has(key) || seen.has(key)) continue;
-    seen.add(key);
-    picked.push(w);
-    if (picked.length >= 4) break;
-  }
-  return picked;
-}
-
-function buildDemoArabicTranslation(chunk) {
-  const glossary = [
-    ['welcome to today\'s lesson', 'أهلًا بكم في درس اليوم'],
-    ['good morning everyone', 'صباح الخير جميعًا'],
-    ['photosynthesis', 'التمثيل الضوئي'],
-    ['chloroplast', 'البلاستيدة الخضراء'],
-    ['chlorophyll', 'الكلوروفيل'],
-    ['voltage', 'الجهد الكهربائي'],
-    ['current', 'شدة التيار'],
-    ['resistance', 'المقاومة الكهربائية'],
-    ['circuit', 'الدائرة الكهربائية'],
-    ['energy', 'الطاقة'],
-    ['glucose', 'الجلوكوز'],
-    ['oxygen', 'الأكسجين'],
-    ['carbon dioxide', 'ثاني أكسيد الكربون'],
-    ['water', 'الماء'],
-    ['light', 'الضوء'],
-    ['plant', 'النبات'],
-    ['cell', 'الخلية'],
-    ['student', 'الطالب'],
-    ['students', 'الطلاب'],
-    ['teacher', 'المعلم'],
-    ['homework', 'الواجب المنزلي'],
-    ['question', 'سؤال'],
-    ['discuss', 'ناقش'],
-    ['think', 'فكّر'],
-    ['group', 'مجموعة'],
-    ['example', 'مثال'],
-  ];
-
-  const foundTerms = [];
-  const lower = String(chunk || '').toLowerCase();
-  for (const [en, ar] of glossary) {
-    if (lower.includes(en) && !foundTerms.some((t) => t.ar === ar)) {
-      foundTerms.push({ en, ar });
-    }
-  }
-
-  const keyTokens = foundTerms.length > 0
-    ? foundTerms.slice(0, 4).map((t) => `${t.ar} (${t.en})`).join('، ')
-    : extractDemoEnglishTerms(chunk).join('، ');
-
-  if (keyTokens) {
-    return `[ترجمة تجريبية] يتناول هذا المقطع شرح الأفكار الأساسية المرتبطة بـ: ${keyTokens}. أضف مفتاح Gemini API في الإعدادات للحصول على ترجمة عربية دقيقة وكاملة للنص الأصلي المعروض أدناه.`;
-  }
-  return '[ترجمة تجريبية] مقطع تعليمي باللغة الإنجليزية — فعّل مفتاح Gemini API في الإعدادات للحصول على الترجمة العربية الفصحى الكاملة مع إبقاء النص الأصلي أدناه.';
-}
-
-function buildDemoLesson({
-  titleHint,
-  subjectHint,
-  mode,
-  tab,
-  pastedText,
-  selectedMedia,
-  translateToArabic = true,
-}) {
-  const nowIso = new Date().toISOString();
-  const isText = tab === 'text';
-  const isVideo = !isText && Boolean(selectedMedia?.isVideo);
-  const sourceType = isText
-    ? 'pastedText'
-    : selectedMedia?.sourceType === 'recording'
-      ? 'recording'
-      : isVideo
-        ? 'videoFile'
-        : 'audioFile';
-
-  const durationSeconds = isText
-    ? Math.max(120, Math.round((String(pastedText || '').split(/\s+/).filter(Boolean).length / 130) * 60))
-    : Math.max(180, selectedMedia?.durationSeconds || 540);
-
-  const cleanText = String(pastedText || '').trim();
-  const rawTitle = String(titleHint || '').trim();
-  const rawSubject = String(subjectHint || '').trim();
-
-  const resolvedSubject = rawSubject || (isVideo ? 'العلوم' : 'الفيزياء والعلوم');
-  const resolvedTitle =
-    rawTitle ||
-    (isText && cleanText
-      ? `تحليل نص: ${cleanText.split(/\s+/).slice(0, 6).join(' ')}`
-      : selectedMedia?.fileName
-        ? selectedMedia.fileName.replace(/\.[^.]+$/, '')
-        : 'حصة تجريبية — قانون أوم واستراتيجيات التعلّم النشط');
-
-  let segments;
-  if (isText && cleanText) {
-    const paragraphs = cleanText
-      .split(/\n+/)
-      .map((line) => line.trim())
-      .filter(Boolean);
-    const chunks = paragraphs.length > 0 ? paragraphs.slice(0, 8) : [cleanText];
-    const segStep = Math.max(30, Math.floor(durationSeconds / chunks.length));
-    segments = chunks.map((chunk, idx) => {
-      const lang = detectTextLanguage(chunk);
-      const shouldTranslatePreview =
-        translateToArabic !== false && (lang === 'en' || lang === 'mixed');
-      const arabicPreview = shouldTranslatePreview
-        ? buildDemoArabicTranslation(chunk)
-        : chunk;
-      return {
-        id: `demo-seg-${idx + 1}`,
-        startTime: formatDuration(idx * segStep),
-        endTime: formatDuration(Math.min(durationSeconds, (idx + 1) * segStep)),
-        speaker: idx % 3 === 1 ? 'طالب' : 'المعلم',
-        sectionTitle:
-          idx === 0
-            ? 'التمهيد وبداية النص'
-            : idx === chunks.length - 1
-              ? 'الخاتمة والتقويم'
-              : `المحور ${idx + 1}`,
-        detectedLanguage: lang,
-        arabicText: arabicPreview,
-        originalText: chunk,
-        hasOriginalDifference: shouldTranslatePreview && arabicPreview !== chunk,
-      };
-    });
-  } else {
-    segments = [
-      {
-        id: 'demo-seg-1',
-        startTime: '00:00',
-        endTime: '02:30',
-        speaker: 'المعلم',
-        sectionTitle: 'التهيئة وإثارة الدافعية',
-        detectedLanguage: 'mixed',
-        arabicText:
-          'أهلًا بكم في درس اليوم. قبل أن نكتب القانون على السبورة، تخيّلوا مصباحًا كهربائيًا متصلًا ببطارية: ماذا سيحدث لإضاءته إذا أضفنا مقاومة أكبر في الدائرة؟ فكّروا فرديًا لدقيقة ثم ناقشوا زميلكم المجاور.',
-        originalText:
-          "Welcome to today's lesson. Before we write the law on the board, imagine a light bulb connected to a battery: what happens to its brightness if we add a larger resistor to the circuit? Think individually for a minute then discuss with your neighbor.",
-        hasOriginalDifference: true,
-      },
-      {
-        id: 'demo-seg-2',
-        startTime: '02:30',
-        endTime: '05:45',
-        speaker: 'المعلم',
-        sectionTitle: 'شرح قانون أوم (Ohm’s Law)',
-        detectedLanguage: 'mixed',
-        arabicText:
-          'ممتاز! العلاقة بين الجهد الكهربائي (Voltage) وشدة التيار (Current) والمقاومة (Resistance) تُعرَف بقانون أوم: V = I × R. عندما تثبت المقاومة فإن زيادة الجهد تزيد التيار طرديًا.',
-        originalText:
-          "Excellent! The relationship between voltage, current, and resistance is known as Ohm's Law: V = I * R. When resistance stays constant, increasing voltage increases current proportionally.",
-        hasOriginalDifference: true,
-      },
-      {
-        id: 'demo-seg-3',
-        startTime: '05:45',
-        endTime: formatDuration(durationSeconds),
-        speaker: 'المعلم',
-        sectionTitle: 'التطبيق والغلق بتذكرة خروج',
-        detectedLanguage: 'ar',
-        arabicText:
-          'الآن في مجموعات ثنائية احسبوا شدة التيار في دائرة جهدها 12 فولت ومقاومتها 4 أوم. وفي الختام اكتبوا على تذكرة الخروج مثالًا واحدًا لتطبيق قانون أوم في حياتكم اليومية.',
-        originalText:
-          'الآن في مجموعات ثنائية احسبوا شدة التيار في دائرة جهدها 12 فولت ومقاومتها 4 أوم. وفي الختام اكتبوا على تذكرة الخروج مثالًا واحدًا لتطبيق قانون أوم في حياتكم اليومية.',
-        hasOriginalDifference: false,
-      },
-    ];
-  }
-
-  const detectedLang = isText && cleanText ? detectTextLanguage(cleanText) : 'mixed';
-  const breakdown = computeLanguageBreakdown(segments);
-  const firstEvidence = segments[0]?.arabicText?.slice(0, 120) || '';
-  const lastEvidence = segments[segments.length - 1]?.arabicText?.slice(0, 120) || firstEvidence;
-
-  const extractedEnglishTerms =
-    isText && cleanText && (detectedLang === 'en' || detectedLang === 'mixed')
-      ? extractDemoEnglishTerms(cleanText).map((word) => ({
-          term: word,
-          arabicMeaning: `مصطلح من النص (${word})`,
-          definition: 'مستخرج تلقائيًا في الوضع التجريبي؛ أضف مفتاح Gemini API للحصول على التعريف والترجمة الدقيقة.',
-        }))
-      : [];
-
-  const demoKeyTerms =
-    extractedEnglishTerms.length > 0
-      ? extractedEnglishTerms
-      : [
-          {
-            term: 'Voltage',
-            arabicMeaning: 'الجهد الكهربائي',
-            definition: 'فرق الطاقة الكهربائية لكل وحدة شحنة بين نقطتين في الدائرة.',
-          },
-          {
-            term: 'Current',
-            arabicMeaning: 'شدة التيار',
-            definition: 'معدل تدفق الشحنات الكهربائية خلال موصل في الثانية الواحدة.',
-          },
-          {
-            term: 'Resistance',
-            arabicMeaning: 'المقاومة الكهربائية',
-            definition: 'ممانعة الموصل لمرور التيار الكهربائي وتُقاس بوحدة الأوم.',
-          },
-        ];
-
-  return normalizeLesson({
-    id: createUniqueId('demo'),
-    title: resolvedTitle,
-    createdAt: nowIso,
-    updatedAt: nowIso,
-    durationSeconds,
-    sourceType,
-    mediaId: null,
-    mediaMimeType: selectedMedia?.mimeType || null,
-    mediaFileName: selectedMedia?.fileName || null,
-    mediaFileSize: selectedMedia?.blob?.size ?? null,
-    transcriptionMode: mode,
-    detectedLanguage: detectedLang,
-    languageBreakdown: breakdown,
-    tags: ['تحليل تجريبي', resolvedSubject],
-    supervisorNotes: '',
-    checkedHomework: [],
-    checkedObjectives: [],
-    classification: {
-      subject: resolvedSubject,
-      grade: 'الصف التاسع',
-      topic: resolvedTitle,
-      detectedLanguage: detectedLang,
-      objectives: [
-        'استيعاب المفاهيم الأساسية الواردة في الدرس وربطها بأمثلة حياتية.',
-        'توظيف التعلّم التعاوني لحل مسألة تطبيقية بخطوات واضحة.',
-        'التحقق من الفهم الفردي عبر سؤال غلق وتذكرة خروج.',
-      ],
-      overallRating: 4.5,
-      evaluationSummary:
-        'تقرير تجريبي (تم إنشاؤه محليًا دون استدعاء Gemini API) يوضح بنية التحليل الكاملة لموقع «راصد الحصة» بما في ذلك الملخص والمصطلحات واستراتيجيات التعلّم النشط.',
-      strengths: [
-        'تهيئة تفاعلية تربط المعرفة السابقة بموقف حياتي واقعي.',
-        'تنظيم المفاهيم الأساسية وتدعيمها بمصطلحات واضحة.',
-      ],
-      improvements: [
-        'إدراج مفتاح Gemini API في صفحة الإعدادات للحصول على تحليل حقيقي متعمّق للنص أو التسجيل الفعلي.',
-      ],
-    },
-    summary: {
-      executiveSummary: isText && cleanText
-        ? `تم إنشاء هذا الملخص في الوضع التجريبي اعتمادًا على النص المدخل الذي يضم نحو ${cleanText.split(/\s+/).filter(Boolean).length} كلمة. للحصول على تحليل ذكي كامل للفقرات والمصطلحات، أضف مفتاح Gemini API في الإعدادات.`
-        : 'تناولت الحصة التجريبية شرح قانون أوم والعلاقة بين الجهد والتيار والمقاومة، مع تفعيل النقاش الثنائي والتطبيق الحسابي المباشر وبطاقة خروج تقويمية.',
-      keyPoints: [
-        'بدأ الدرس بسؤال تمهيدي يحفّز التفكير الفردي والمناقشة مع الزميل.',
-        'رُبطت المفاهيم النظرية بمعادلة تطبيقية وتدريب جماعي سريع.',
-        'اختُتم الدرس بتذكرة خروج لرصد استيعاب الطلبة الفردي.',
-      ],
-      keyTerms: demoKeyTerms,
-      questionsAsked: [
-        'ماذا سيحدث لإضاءة المصباح إذا أضفنا مقاومة أكبر في الدائرة؟',
-        'كم تبلغ شدة التيار في دائرة جهدها 12 فولت ومقاومتها 4 أوم؟',
-      ],
-      homeworkAndActions: [
-        'حل مسألتين تطبيقيتين على قانون أوم في دفتر التدريبات.',
-        'تدوين مثال من المنزل يوضح العلاقة بين الجهد والمقاومة.',
-      ],
-    },
-    segments,
-    strategies: [
-      {
-        name: 'فكّر-زاوج-شارك',
-        category: 'التعلّم التعاوني',
-        description: 'إتاحة وقت للتفكير الفردي ومناقشة الفكرة مع الزميل قبل المشاركة الصفية.',
-        evidenceQuote: firstEvidence,
-        timestamp: segments[0]?.startTime || '00:00',
-        confidence: 'high',
-      },
-      {
-        name: 'تذكرة الخروج',
-        category: 'التقويم التكويني',
-        description: 'قياس الفهم الفردي في ختام الحصة عبر سؤال أو مثال تطبيقي مختصر.',
-        evidenceQuote: lastEvidence,
-        timestamp: segments[segments.length - 1]?.startTime || '00:00',
-        confidence: 'medium',
-      },
-    ],
-  });
 }
 
 export function unmountImportView() {
@@ -445,7 +114,7 @@ export function renderImportView(container, app) {
           <div class="hero-eyebrow">${icon('upload', 15)}<span>استيراد الوسائط والتحليل الذكي</span></div>
           <h1 class="hero-title">ارفع صوتًا أو فيديو أو الصق نص الحصة</h1>
           <p class="hero-subtitle">
-            تحليل تربوي شامل باللغة العربية عبر واجهة Gemini الآمنة للمتصفح مع دعم كامل للغة الإنجليزية والخلط اللغوي.
+            ارفع ملف الحصة أو استخدم رابط فيديو، ثم اختر محرك التحليل. ويمكنك إنشاء تحليل أولي مجاني من التفريغ الفعلي دون أن يخترع التطبيق محتوى غير موجود.
           </p>
         </div>
         <div class="hero-actions">
@@ -531,7 +200,7 @@ export function renderImportView(container, app) {
                 style="min-height: 220px;"
                 placeholder="الصق هنا نص الحصة باللغة العربية أو الإنجليزية أو كليهما معًا..."
               >${escapeHtml(session.pastedText)}</textarea>
-              <span class="field-hint">سيتم تقسيم النص زمنيًا، وترجمة المقاطع الإنجليزية إن فعّلت الترجمة، واستخراج الملخص والاستراتيجيات.</span>
+              <span class="field-hint">يُستخدم النص كما أدخلته؛ ويمكن للتحليل الأولي المجاني استخراج عبارات وأسئلة حرفية دون افتراض توقيتات أو نتائج غير موجودة.</span>
             </div>
           </div>
 
@@ -586,7 +255,7 @@ export function renderImportView(container, app) {
               id="import-demo-btn"
             >
               ${icon('play', 17)}
-              <span>تشغيل تحليل تجريبي (بدون مفتاح)</span>
+              <span>تحليل أولي مجاني من التفريغ</span>
             </button>
           </div>
         </section>
@@ -1102,54 +771,55 @@ export function renderImportView(container, app) {
     syncFormInputs();
     renderError('');
 
+    const isText = session.tab === 'text';
+    const media = isText ? null : session.selectedMedia;
+    const transcript = String(session.pastedText || '').trim();
+    if (!transcript) {
+      renderError(
+        media
+          ? 'لا يمكن للتطبيق تفريغ ملف الصوت/الفيديو محليًا بلا نموذج. لم نُنشئ نصًا بديلًا. الصق التفريغ الحقيقي أو استخدم خدمة تفريغ متاحة.'
+          : 'الصق نص الحصة الفعلي أولًا حتى نبني تحليلًا أوليًا منه.'
+      );
+      if (isText) textArea?.focus();
+      return;
+    }
+
     const controller = new AbortController();
     session.abortController = controller;
-    setAnalyzing(true, 'جارٍ تحضير البيانات للتحليل التجريبي…', 0.18);
+    setAnalyzing(true, 'جارٍ تنظيم التفريغ واستخراج الشواهد الحرفية محليًا…', 0.2);
 
     try {
-      await abortableSleep(320, controller.signal);
+      await abortableSleep(40, controller.signal);
       if (!session.mounted) return;
-      updateProgress(
-        session.tab === 'file' && session.selectedMedia?.isVideo
-          ? `جارٍ محاكاة تحليل الفيديو عبر ${ANALYSIS_MODEL}…`
-          : 'جارٍ محاكاة التفريغ واستخراج الملخص…',
-        0.58
-      );
-      await abortableSleep(380, controller.signal);
-      if (!session.mounted) return;
-      updateProgress('جارٍ رصد استراتيجيات التعلّم النشط…', 0.88);
-      await abortableSleep(300, controller.signal);
-      if (!session.mounted) return;
-
-      const demoLesson = buildDemoLesson({
+      updateProgress('جارٍ استخراج الأسئلة والعبارات الصريحة من النص…', 0.55);
+      const lesson = buildLocalTranscriptLesson({
+        transcript,
         titleHint: session.titleHint,
         subjectHint: session.subjectHint,
-        mode: session.mode,
-        tab: session.tab,
-        pastedText: session.pastedText,
-        selectedMedia: session.selectedMedia,
-        translateToArabic: session.translateToArabic,
+        sourceType: isText ? 'pastedText' : (media?.sourceType || 'recording'),
+        durationSeconds: media?.durationSeconds || 0,
+        mediaFileName: media?.fileName || null,
+        mediaFileSize: media?.blob?.size ?? null,
+        mediaMimeType: media?.mimeType || null,
       });
 
-      const saved = await persistLessonWithOptionalMedia(
-        demoLesson,
-        session.tab === 'file' ? session.selectedMedia : null
-      );
-
+      if (!session.mounted) return;
+      updateProgress('جارٍ حفظ التحليل الأولي محليًا…', 0.92);
+      const saved = await persistLessonWithOptionalMedia(lesson, media);
       if (!session.mounted) return;
       setAnalyzing(false);
       session.abortController = null;
-      app.showToast('تم إنشاء التقرير التجريبي وحفظه محليًا.', 'success');
+      app.showToast('تم إنشاء تحليل أولي من التفريغ الفعلي فقط، دون توليد محتوى بديل.', 'success');
       app.navigate('detail', { id: saved.id });
     } catch (err) {
       if (!session.mounted) return;
       setAnalyzing(false);
       session.abortController = null;
       if (err?.name === 'AbortError') {
-        app.showToast('تم إلغاء التحليل التجريبي.', 'info');
-      } else {
-        renderError(err?.message || 'تعذّر حفظ الحصة التجريبية.');
+        app.showToast('تم إلغاء التحليل الأولي.', 'info');
+        return;
       }
+      renderError(err?.message || 'تعذّر إنشاء التحليل الأولي من التفريغ.');
     }
   }
 
