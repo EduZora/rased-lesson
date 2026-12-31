@@ -24,6 +24,9 @@ class SettingsService {
 
   static const String _apiKeySecureKey = 'rased_gemini_api_key';
   static const String _apiKeyFallbackKey = 'rased_gemini_api_key_fallback';
+  static const String _apiKeyVerificationVersionKey =
+      'rased_gemini_api_key_verification_version';
+  static const int _apiKeyVerificationVersion = 1;
   static const String _transcriptionModeKey = 'rased_transcription_mode';
   static const String _showOriginalKey = 'rased_show_original_by_default';
   static const String _darkModeKey = 'rased_dark_mode';
@@ -93,6 +96,11 @@ class SettingsService {
     try {
       await _secureStorage.write(key: _apiKeySecureKey, value: trimmed);
       await prefs.remove(_apiKeyFallbackKey);
+      // This version is written only after the settings UI has verified the key.
+      await prefs.setInt(
+        _apiKeyVerificationVersionKey,
+        _apiKeyVerificationVersion,
+      );
     } catch (_) {
       await prefs.remove(_apiKeyFallbackKey);
       throw StateError(
@@ -120,6 +128,25 @@ class SettingsService {
   Future<String> _readApiKey(SharedPreferences prefs) async {
     // Remove legacy plain-text keys from previous app versions.
     await prefs.remove(_apiKeyFallbackKey);
+
+    final verificationVersion =
+        prefs.getInt(_apiKeyVerificationVersionKey) ?? 0;
+    if (verificationVersion < _apiKeyVerificationVersion) {
+      // Older app versions allowed a separate Save action without proving the
+      // key worked. Never trust those keys after this migration.
+      try {
+        await _secureStorage.delete(key: _apiKeySecureKey);
+        await prefs.setInt(
+          _apiKeyVerificationVersionKey,
+          _apiKeyVerificationVersion,
+        );
+      } catch (_) {
+        // Fail closed: don't return a possibly unverified legacy key.
+        return '';
+      }
+      return '';
+    }
+
     try {
       return (await _secureStorage.read(key: _apiKeySecureKey) ?? '').trim();
     } catch (_) {

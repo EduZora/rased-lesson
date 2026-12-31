@@ -843,6 +843,19 @@ class Tier1FeaturesTest(E2ETestCase):
                 "() => sessionStorage.getItem('rased_api_key_session')"
             )
             self.assertEqual(stored, valid_key)
+
+            # Typing a new candidate clears the old success message and does not replace the accepted key.
+            untested_candidate = "AIzaNotTestedCandidate00000000000000"
+            key_input.fill(untested_candidate)
+            expect(page.get_by_test_id("settings-api-status")).to_contain_text(
+                "غير مختبر", timeout=3_000
+            )
+            still_saved = page.evaluate(
+                "() => sessionStorage.getItem('rased_api_key_session')"
+            )
+            self.assertEqual(still_saved, valid_key)
+            self.assertNotEqual(still_saved, untested_candidate)
+
             page.get_by_test_id("settings-api-clear").click()
             page.wait_for_timeout(150)
             self.assertEqual(key_input.input_value(), "")

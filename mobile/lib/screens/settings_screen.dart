@@ -54,33 +54,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     super.dispose();
   }
 
-  Future<void> _saveApiKey() async {
-    final trimmed = _apiKeyController.text.trim();
-    try {
-      await widget.onSettingsChanged(widget.settings.copyWith(apiKey: trimmed));
-      if (!mounted) return;
-      setState(() {
-        _testSuccess = null;
-        _testMessage = null;
-      });
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            trimmed.isEmpty
-                ? 'تم حذف مفتاح Gemini API.'
-                : 'تم حفظ مفتاح Gemini API في التخزين الآمن على جهازك.',
-          ),
-        ),
-      );
-    } catch (_) {
-      if (!mounted) return;
-      setState(() {
-        _testSuccess = false;
-        _testMessage = 'تعذّر حفظ المفتاح في التخزين الآمن. لم يُحفظ في مساحة تخزين عادية.';
-      });
-    }
-  }
-
   Future<void> _clearApiKey() async {
     try {
       await widget.onSettingsChanged(widget.settings.copyWith(apiKey: ''));
@@ -132,11 +105,36 @@ class _SettingsScreenState extends State<SettingsScreen> {
         _testMessage = 'الاتصال ناجح! مفتاح Gemini API صالح وجاهز للاستخدام.';
       });
     } on GeminiApiException catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _testSuccess = false;
-        _testMessage = e.messageAr;
-      });
+      final authRejected =
+          e.statusCode == 400 || e.statusCode == 401 || e.statusCode == 403;
+      final rejectedSavedKey =
+          candidate == widget.settings.apiKey.trim() && authRejected;
+      if (rejectedSavedKey) {
+        try {
+          await widget.onSettingsChanged(widget.settings.copyWith(apiKey: ''));
+          if (!mounted) return;
+          _apiKeyController.clear();
+          setState(() {
+            _testSuccess = false;
+            _testMessage =
+                '${e.messageAr} تم مسح المفتاح المحفوظ لأنه لم يعد مقبولًا. أدخل مفتاحًا جديدًا واختبره.';
+          });
+        } catch (_) {
+          if (!mounted) return;
+          setState(() {
+            _testSuccess = false;
+            _testMessage =
+                '${e.messageAr} وتعذّر مسح المفتاح من التخزين الآمن؛ أعد المحاولة بعد التحقق من إعدادات الجهاز.';
+          });
+        }
+      } else {
+        if (!mounted) return;
+        setState(() {
+          _testSuccess = false;
+          _testMessage =
+              '${e.messageAr} لم يُحفظ المفتاح الجديد ولم يستبدل المفتاح المحفوظ.';
+        });
+      }
     } on StateError catch (e) {
       if (!mounted) return;
       setState(() {
@@ -266,7 +264,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         const Spacer(),
                         if (widget.settings.hasApiKey)
                           TextButton.icon(
-                            onPressed: _clearApiKey,
+                            onPressed: _isTestingKey ? null : _clearApiKey,
                             icon: const Icon(Icons.delete_outline_rounded, size: 17),
                             label: const Text('مسح'),
                           ),
@@ -277,9 +275,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       textDirection: TextDirection.ltr,
                       child: TextField(
                         controller: _apiKeyController,
+                        enabled: !_isTestingKey,
                         obscureText: _obscureKey,
                         autocorrect: false,
                         enableSuggestions: false,
+                        onChanged: (_) {
+                          if (_testSuccess != null || _testMessage != null) {
+                            setState(() {
+                              _testSuccess = null;
+                              _testMessage = null;
+                            });
+                          }
+                        },
                         decoration: InputDecoration(
                           labelText: 'Gemini API Key',
                           hintText: 'AIza...',
@@ -300,40 +307,34 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      'يُحفظ المفتاح في مخزن النظام الآمن (Android Keystore / iOS Keychain). '
-                      'إذا تعذّر التخزين الآمن فلن يُحفظ المفتاح في SharedPreferences كبديل غير مشفّر.',
+                      'لا يُحفظ المفتاح ولا يُستخدم للتحليل إلا بعد نجاح اختبار الاتصال الفعلي مع Gemini. '
+                      'يُحفظ المفتاح المقبول في مخزن النظام الآمن فقط (Android Keystore / iOS Keychain)، '
+                      'ولا توجد إمكانية لحفظ مفتاح غير مختبر.',
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,
                         height: 1.45,
                       ),
                     ),
                     const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: FilledButton.icon(
-                            onPressed: _saveApiKey,
-                            icon: const Icon(Icons.save_rounded),
-                            label: const Text('حفظ المفتاح'),
-                          ),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.icon(
+                        onPressed: _isTestingKey ? null : _testApiKey,
+                        icon: _isTestingKey
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Icon(Icons.verified_user_outlined),
+                        label: Text(
+                          _isTestingKey
+                              ? 'جارٍ اختبار المفتاح…'
+                              : 'اختبار المفتاح وحفظه',
                         ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            onPressed: _isTestingKey ? null : _testApiKey,
-                            icon: _isTestingKey
-                                ? const SizedBox(
-                                    width: 16,
-                                    height: 16,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                    ),
-                                  )
-                                : const Icon(Icons.wifi_tethering_rounded),
-                            label: const Text('اختبار الاتصال'),
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
                     if (_testMessage != null) ...[
                       const SizedBox(height: 12),

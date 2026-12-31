@@ -412,6 +412,7 @@ export function renderSettingsView(container, app) {
   const keyBadge = container.querySelector('[data-settings-key-badge]');
   const statusEl = container.querySelector('[data-testid="settings-api-status"]');
   const testBtn = container.querySelector('[data-testid="settings-api-test"]');
+  const clearKeyBtn = container.querySelector('[data-testid="settings-api-clear"]');
   const vocabInput = container.querySelector('[data-testid="settings-vocab-input"]');
   const vocabListEl = container.querySelector('[data-settings-vocab-list]');
 
@@ -453,6 +454,22 @@ export function renderSettingsView(container, app) {
     keyToggleBtn.innerHTML = icon(isPassword ? 'eye-off' : 'eye', 18);
   });
 
+  // A newly typed candidate is unverified until the single test-and-save action succeeds.
+  keyInput?.addEventListener('input', () => {
+    const candidate = keyInput.value.trim();
+    const accepted = String(app.getState().settings.apiKey || '').trim();
+    if (candidate && candidate !== accepted) {
+      showApiStatus(
+        'تم تعديل نص المفتاح. هذا المفتاح غير مختبر ولن يُحفظ أو يُستخدم. سيظل المفتاح المحفوظ السابق كما هو حتى ينجح الاختبار.',
+        'warning'
+      );
+    } else if (candidate === accepted && accepted) {
+      showApiStatus('هذا هو المفتاح المحفوظ بعد اختبار ناجح.', 'success');
+    } else if (!candidate) {
+      showApiStatus('لا يوجد مفتاح جديد جاهز للاختبار. لم يتغير المفتاح المحفوظ.', 'info');
+    }
+  });
+
   // Storage preference only affects the next successfully verified key.
   rememberCheck?.addEventListener('change', () => {
     app.updateSettings({ rememberApiKey: rememberCheck.checked });
@@ -464,7 +481,7 @@ export function renderSettingsView(container, app) {
     );
   });
 // Clear API Key
-  container.querySelector('[data-testid="settings-api-clear"]')?.addEventListener('click', () => {
+  clearKeyBtn?.addEventListener('click', () => {
     app.clearApiKey();
     keyInput.value = '';
     refreshKeyBadge(false);
@@ -482,6 +499,9 @@ export function renderSettingsView(container, app) {
     }
 
     testBtn.disabled = true;
+    keyInput.disabled = true;
+    if (rememberCheck) rememberCheck.disabled = true;
+    if (clearKeyBtn) clearKeyBtn.disabled = true;
     testBtn.innerHTML = `${icon('loader-circle', 16)}<span>جارٍ اختبار المفتاح…</span>`;
     showApiStatus('جارٍ اختبار المفتاح فعليًا مع Google Gemini. لن يُحفظ إلا إذا نجح الاختبار.', 'info');
 
@@ -523,6 +543,9 @@ export function renderSettingsView(container, app) {
       );
     } finally {
       testBtn.disabled = false;
+      keyInput.disabled = false;
+      if (rememberCheck) rememberCheck.disabled = false;
+      if (clearKeyBtn) clearKeyBtn.disabled = false;
       testBtn.innerHTML = `${icon('shield-check', 16)}<span>اختبار المفتاح وحفظه</span>`;
     }
   });
