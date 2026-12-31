@@ -676,6 +676,32 @@ void main() {
       expect(formatted, contains('[00:03 - 00:03 | المتحدث 2] Hello'));
     });
 
+    test('does not manufacture a timestamp when word_info annotations have no source offsets', () {
+      const formatted = GeminiService.extractAnnotatedTranscript({
+        'steps': [
+          {
+            'type': 'model_output',
+            'content': [
+              {
+                'type': 'text',
+                'text': 'Students discuss their evidence.',
+                'annotations': [
+                  {
+                    'type': 'word_info',
+                    'text': 'Students discuss their evidence.',
+                    'speaker': 'spk:0',
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      });
+
+      expect(formatted, '[المتحدث 1] Students discuss their evidence.');
+      expect(RegExp(r'^\\[\\d{1,2}:\\d{2}').hasMatch(formatted), isFalse);
+    });
+
     test('analyzeMediaFile passes durationSeconds constraint and annotated transcript to Stage 2', () async {
       final tempDir = await Directory.systemTemp.createTemp('rased_dur_test_');
       addTearDown(() async {
