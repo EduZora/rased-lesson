@@ -134,10 +134,11 @@ def build_analysis_payload(variant: str = "standard") -> dict[str, Any]:
         ]
         strategies = [
             {
+                "compassId": i + 1,
                 "name": f"استراتيجية نشطة {i + 1}",
                 "category": ["تعاوني", "استقصاء", "تقويم تكويني", "عصف ذهني", "تفكير ناقد"][i],
                 "description": f"وصف الاستراتيجية رقم {i + 1} داخل الحصة الطويلة.",
-                "evidenceQuote": f"دليل نصي من المقطع رقم {i + 1}.",
+                "evidenceQuote": f"strategy evidence marker {i + 1} for the classroom review.",
                 "timestamp": f"{i * 4:02d}:00",
                 "confidence": "high" if i < 3 else "medium",
             }
@@ -416,6 +417,7 @@ def build_analysis_payload(variant: str = "standard") -> dict[str, Any]:
         ],
         "strategies": [
             {
+                "compassId": 1,
                 "name": "فكّر - زاوج - شارك",
                 "category": "تعاوني",
                 "description": "منح الطلبة دقيقة للتفكير الفردي قبل النقاش الثنائي والمشاركة الصفية.",
