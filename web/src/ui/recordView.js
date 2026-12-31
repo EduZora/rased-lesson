@@ -457,7 +457,7 @@ export function renderRecordView(container, app) {
               <input type="checkbox" id="rec-captions-toggle" ${speechSupported ? 'checked' : 'disabled'} />
               <span class="switch-track"><span class="switch-thumb"></span></span>
               <span class="field-label" style="font-weight:500;">
-                معاينة مسودة فورية قبل تحليل Gemini
+                تفريغ أولي من المتصفح لمراجعته قبل التحليل
               </span>
             </label>
             <span class="field-hint" style="width:100%;">
@@ -638,7 +638,7 @@ export function renderRecordView(container, app) {
         <div class="alert-banner alert-info" style="padding: 0.8rem 1rem;">
           ${icon('info', 18)}
           <span style="font-size:0.84rem;">
-            لا يوجد مفتاح Gemini API محفوظ حاليًا. عند الضغط على «تحليل بالذكاء الاصطناعي» سيتم تحويلك لصفحة التحليل حيث يمكنك إضافة المفتاح أو تشغيل التحليل التجريبي فورًا.
+            ملف التسجيل محفوظ محليًا. يمكنك مراجعة التفريغ الأولي ثم استخدام التحليل المحلي أو أحد المساعدات المجانية؛ مفتاح Gemini مطلوب فقط للتحليل المباشر عبر API.
           </span>
         </div>
       ` : ''}
