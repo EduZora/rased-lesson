@@ -7,6 +7,7 @@ export function normalizeEvidenceText(value) {
     .normalize('NFKC')
     .toLowerCase()
     .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
+    .replace(/[،؛؟]/g, ' ')
     .replace(/[^\u0600-\u06FFa-z0-9]+/gi, ' ')
     .trim()
     .replace(/\s+/g, ' ');
