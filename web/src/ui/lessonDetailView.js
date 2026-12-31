@@ -1919,6 +1919,9 @@ export function renderLessonDetailView(container, app) {
 
     panel.innerHTML = `
       <div class="stack">
+        <p class="text-muted" role="note" style="font-size:0.88rem; line-height:1.6; margin:0;">
+          الرصد الآلي قرينة أولية: راجع تسلسل خطوات الاستراتيجية وسياق التفاعل داخل الحصة قبل اعتمادها في التقييم الإشرافي. مستوى الثقة تقدير يقدمه النموذج وليس نسبة دقة إحصائية.
+        </p>
         <div class="grid-3">
           <div class="kpi-card">
             <div class="kpi-icon">${icon('sparkles', 20)}</div>
@@ -2004,7 +2007,6 @@ export function renderLessonDetailView(container, app) {
         <div class="grid-2">
           ${filtered
             .map((st) => {
-              const confScore = Math.round((CONFIDENCE_SCORES[st.confidence] || 0.5) * 100);
               const confCls =
                 st.confidence === 'high'
                   ? 'badge-confidence-high'
@@ -2022,7 +2024,7 @@ export function renderLessonDetailView(container, app) {
                         <span class="badge">${escapeHtml(st.category)}</span>
                       </div>
                     </div>
-                    <span class="badge ${confCls}">ثقة: ${escapeHtml(CONFIDENCE_LABELS[st.confidence] || st.confidence)} (${confScore}%)</span>
+                    <span class="badge ${confCls}">تقدير النموذج: ${escapeHtml(CONFIDENCE_LABELS[st.confidence] || st.confidence)}</span>
                   </div>
 
                   <p class="text-muted" style="font-size:0.9rem; line-height:1.6;">${escapeHtml(st.description)}</p>
@@ -2033,9 +2035,6 @@ export function renderLessonDetailView(container, app) {
                     </blockquote>
                   ` : ''}
 
-                  <div class="bar-chart-track" style="height:6px;">
-                    <div class="bar-chart-fill" style="width:${confScore}%; background:${st.confidence === 'high' ? 'var(--success)' : st.confidence === 'medium' ? 'var(--accent)' : 'var(--subtle-foreground)'};"></div>
-                  </div>
 
                   <div class="row-between" style="margin-top:auto;">
                     ${tsSec !== null ? `
