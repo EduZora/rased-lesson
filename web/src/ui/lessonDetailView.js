@@ -1942,7 +1942,7 @@ export function renderLessonDetailView(container, app) {
           <div class="kpi-card">
             <div class="kpi-icon is-success">${icon('check-circle', 20)}</div>
             <div class="kpi-body">
-              <span class="kpi-label">ثقة مرتفعة</span>
+              <span class="kpi-label">تقدير مرتفع من النموذج</span>
               <span class="kpi-value">${highConfCount}</span>
             </div>
           </div>
@@ -2000,7 +2000,7 @@ export function renderLessonDetailView(container, app) {
             <label class="sr-only" for="strategy-sort-select">ترتيب الاستراتيجيات</label>
             <select id="strategy-sort-select" class="select" style="width:auto; min-height:36px; padding-block:0.25rem;">
               <option value="time" ${session.strategySort === 'time' ? 'selected' : ''}>الترتيب: حسب التوقيت</option>
-              <option value="confidence" ${session.strategySort === 'confidence' ? 'selected' : ''}>الترتيب: حسب الثقة</option>
+              <option value="confidence" ${session.strategySort === 'confidence' ? 'selected' : ''}>الترتيب: حسب تقدير النموذج</option>
               <option value="name" ${session.strategySort === 'name' ? 'selected' : ''}>الترتيب: أبجديًا</option>
             </select>
           </div>
