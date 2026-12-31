@@ -2217,34 +2217,41 @@ class _StrategyCard extends StatelessWidget {
             const SizedBox(height: 12),
             Align(
               alignment: AlignmentDirectional.centerStart,
-              child: OutlinedButton.icon(
-                onPressed: onJumpToTimestamp,
-                icon: const Icon(Icons.play_arrow_rounded, size: 18),
-                label: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Flexible(
-                      child: Text(
-                        'الانتقال إلى المقطع',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+              child: strategy.timestamp.trim().isNotEmpty
+                  ? OutlinedButton.icon(
+                      onPressed: onJumpToTimestamp,
+                      icon: const Icon(Icons.play_arrow_rounded, size: 18),
+                      label: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Flexible(
+                            child: Text(
+                              'الانتقال إلى المقطع',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Directionality(
+                            textDirection: TextDirection.ltr,
+                            child: Text(
+                              strategy.timestamp,
+                              style: TextStyle(
+                                fontFamily: AppTheme.fontFamily,
+                                fontWeight: FontWeight.w700,
+                                color: colorScheme.primary,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  : Text(
+                      'التوقيت غير متاح للتحقق',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    Directionality(
-                      textDirection: TextDirection.ltr,
-                      child: Text(
-                        strategy.timestamp,
-                        style: TextStyle(
-                          fontFamily: AppTheme.fontFamily,
-                          fontWeight: FontWeight.w700,
-                          color: colorScheme.primary,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
             ),
           ],
         ),
