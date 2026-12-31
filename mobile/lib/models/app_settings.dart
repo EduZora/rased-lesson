@@ -21,7 +21,7 @@ class AppSettings {
 
   Map<String, dynamic> toJson() {
     return {
-      'apiKey': apiKey,
+      // The Gemini key is persisted separately in platform secure storage.
       'transcriptionMode': transcriptionMode.apiValue,
       'showOriginalByDefault': showOriginalByDefault,
       'darkMode': darkMode,
@@ -40,7 +40,7 @@ class AppSettings {
         : const <String>[];
 
     return AppSettings(
-      apiKey: (json['apiKey'] ?? '').toString(),
+      apiKey: '',
       transcriptionMode: TranscriptionMode.fromValue(
         json['transcriptionMode']?.toString(),
       ),
