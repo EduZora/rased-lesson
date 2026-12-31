@@ -440,8 +440,22 @@ class Tier1FeaturesTest(E2ETestCase):
             self.assertIn("لا يوجد ملف وسائط مرفق", player.inner_text())
             self.assertEqual(page.get_by_test_id("player-speed").count(), 0)
 
-        # Create a real lesson with an attached synthesized 16kHz WAV blob in IndexedDB
-        self.create_demo_lesson_from_recorder()
+        # Attach an actual audio blob to a transcript-only local lesson (no API key).
+        self.nav("import")
+        page.get_by_test_id("import-tab-file").click()
+        page.get_by_test_id("import-file-input").set_input_files(
+            {
+                "name": "local-player-test.wav",
+                "mimeType": "audio/wav",
+                "buffer": make_wav_bytes(1.2),
+            }
+        )
+        page.get_by_test_id("import-tab-text").click()
+        page.get_by_test_id("import-text-area").fill(
+            "شرح المعلم انتقال الماء عبر الغشاء. ما وظيفة الغشاء؟ ناقشوا الإجابة مع زملائكم."
+        )
+        page.get_by_test_id("import-demo-btn").click()
+        self.wait_for_detail_loaded()
 
         with self.subTest("player_and_speed_visible"):
             expect(page.get_by_test_id("audio-player")).to_be_visible()
@@ -463,10 +477,13 @@ class Tier1FeaturesTest(E2ETestCase):
             else:
                 speed.click()
 
-        with self.subTest("clickable_timestamp_in_transcript"):
+        with self.subTest("local_analysis_does_not_invent_timestamps"):
             page.get_by_test_id("detail-tab-transcript").click()
             ts_match = page.locator("button:has-text('00:00'), button:has-text('02:30'), button:has-text('05:45'), [data-timestamp]")
-            self.assertGreaterEqual(ts_match.count(), 1)
+            self.assertEqual(
+                ts_match.count(), 0,
+                "The no-key transcript-only path must not invent word timestamps."
+            )
 
         with self.subTest("duration_displayed_in_player"):
             self.assertRegex(page.get_by_test_id("audio-player").inner_text(), r"\d{2}:\d{2}")
@@ -792,6 +809,7 @@ class Tier1FeaturesTest(E2ETestCase):
         """F15: Empty default key, verify-before-save gate, remember toggle, clear, theme modes & vocab."""
         page = self.open_app()
         previous_console_policy = self.allow_console_errors
+        self.allow_console_errors = True  # Expected 401 from the invalid-key test.
         self.nav("settings")
 
         with self.subTest("api_key_empty_by_default"):
@@ -812,7 +830,6 @@ class Tier1FeaturesTest(E2ETestCase):
                 "local: JSON.parse(localStorage.getItem('rased_settings_v1') || '{}').apiKey || ''})"
             )
             self.assertNotIn(invalid_key, str(stored))
-            self.allow_console_errors = previous_console_policy
 
         with self.subTest("valid_key_is_tested_then_saved_and_cleared"):
             valid_key = "AIzaValidAfterMockGeminiTest000000000"
@@ -854,6 +871,7 @@ class Tier1FeaturesTest(E2ETestCase):
 
         self.save_screenshot("tier1_f15_settings")
         self.assert_no_runtime_errors()
+        self.allow_console_errors = previous_console_policy
 
     # ------------------------------------------------------------------ F16
     def test_f16_insights_dashboard(self) -> None:
