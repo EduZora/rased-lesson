@@ -42,7 +42,10 @@ class KeyTerm {
 
 class TeachingStrategy {
   const TeachingStrategy({
+    this.compassId,
     required this.name,
+    this.english = '',
+    this.categoryKey = '',
     required this.category,
     required this.description,
     required this.evidenceQuote,
@@ -50,7 +53,10 @@ class TeachingStrategy {
     this.confidence = StrategyConfidence.medium,
   });
 
+  final int? compassId;
   final String name;
+  final String english;
+  final String categoryKey;
   final String category;
   final String description;
   final String evidenceQuote;
@@ -59,7 +65,10 @@ class TeachingStrategy {
 
   Map<String, dynamic> toJson() {
     return {
+      'compassId': compassId,
       'name': name,
+      'english': english,
+      'categoryKey': categoryKey,
       'category': category,
       'description': description,
       'evidenceQuote': evidenceQuote,
@@ -69,18 +78,30 @@ class TeachingStrategy {
   }
 
   factory TeachingStrategy.fromJson(Map<String, dynamic> json) {
+    final rawCompassId = json['compassId'];
+    final compassId = rawCompassId is num
+        ? rawCompassId.toInt()
+        : int.tryParse((rawCompassId ?? '').toString());
     return TeachingStrategy(
+      compassId: compassId != null && compassId >= 1 && compassId <= 122
+          ? compassId
+          : null,
       name: (json['name'] ?? '').toString(),
+      english: (json['english'] ?? '').toString(),
+      categoryKey: (json['categoryKey'] ?? '').toString(),
       category: (json['category'] ?? '').toString(),
       description: (json['description'] ?? '').toString(),
       evidenceQuote: (json['evidenceQuote'] ?? '').toString(),
-      timestamp: (json['timestamp'] ?? '00:00').toString(),
+      timestamp: (json['timestamp'] ?? '').toString(),
       confidence: StrategyConfidence.fromCode(json['confidence']?.toString()),
     );
   }
 
   TeachingStrategy copyWith({
+    int? compassId,
     String? name,
+    String? english,
+    String? categoryKey,
     String? category,
     String? description,
     String? evidenceQuote,
@@ -88,7 +109,10 @@ class TeachingStrategy {
     StrategyConfidence? confidence,
   }) {
     return TeachingStrategy(
+      compassId: compassId ?? this.compassId,
       name: name ?? this.name,
+      english: english ?? this.english,
+      categoryKey: categoryKey ?? this.categoryKey,
       category: category ?? this.category,
       description: description ?? this.description,
       evidenceQuote: evidenceQuote ?? this.evidenceQuote,
