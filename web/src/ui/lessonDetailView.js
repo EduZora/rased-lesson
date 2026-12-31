@@ -1565,6 +1565,7 @@ export function renderLessonDetailView(container, app) {
     const lesson = getFreshLesson();
     const cls = lesson.classification || {};
     const breakdown = lesson.languageBreakdown || { ar: 100, en: 0 };
+    const hasModelRating = cls.overallRating !== null && cls.overallRating !== undefined;
     const ratingVal = Number(cls.overallRating) || 0;
     const objectives = Array.isArray(cls.objectives) ? cls.objectives : [];
     const checkedObj = new Set(Array.isArray(lesson.checkedObjectives) ? lesson.checkedObjectives : []);
@@ -1637,7 +1638,7 @@ export function renderLessonDetailView(container, app) {
                   })
                   .join('')}
               </div>
-              <span class="badge badge-warning tabular-nums"><span dir="ltr" class="tabular-nums">${escapeHtml(ratingVal.toFixed(1))} / 5</span></span>
+              <span class="badge badge-warning tabular-nums"><span dir="ltr" class="tabular-nums">${hasModelRating ? `${escapeHtml(ratingVal.toFixed(1))} / 5` : "غير محتسب"}</span></span>
             </div>
           </div>
 
