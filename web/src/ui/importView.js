@@ -117,7 +117,7 @@ export function renderImportView(container, app) {
       <div class="hero-banner">
         <div class="hero-content">
           <div class="hero-eyebrow">${icon('upload', 15)}<span>استيراد الوسائط والتحليل الذكي</span></div>
-          <h1 class="hero-title">ارفع صوتًا أو فيديو أو الصق نص الحصة</h1>
+          <h1 class="hero-title">ارفع ملفًا أو أضف رابط YouTube أو الصق نص الحصة</h1>
           <p class="hero-subtitle">
             ارفع ملف الحصة أو استخدم رابط فيديو، ثم اختر محرك التحليل. ويمكنك إنشاء تحليل أولي مجاني من التفريغ الفعلي دون أن يخترع التطبيق محتوى غير موجود.
           </p>
