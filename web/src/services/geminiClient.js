@@ -164,7 +164,10 @@ export const LESSON_ANALYSIS_SCHEMA = Object.freeze({
           },
         },
         required: [
+          'compassId',
           'name',
+          'english',
+          'categoryKey',
           'category',
           'description',
           'evidenceQuote',
@@ -1271,8 +1274,8 @@ function buildVideoPrompt({
       ? 'فرّغ الكلام بشكل حرفي دقيق قدر الإمكان.'
       : 'نظّم التفريغ وأزل كلمات الحشو والتلعثم مع علامات الترقيم المناسبة.';
   const translationGuidance = translateToArabic
-    ? 'إذا كان الحديث في الفيديو أو جزء منه باللغة الإنجليزية فترجمه إلى العربية الفصحى الواضحة في حقل arabicText مع إبقاء النص الأصلي كما قيل في حقل originalText.'
-    : 'احتفظ بالنص الأصلي في الحقلين arabicText وoriginalText.';
+    ? 'ترجم المقاطع الإنجليزية فقط إلى عربية فصحى دقيقة في arabicText، مع إبقاء originalText مطابقاً للكلام حرفياً. لا تلخص ولا تحذف ولا تضف معنى. أبقِ العربية كما هي، وحافظ على الأسماء والأرقام والمصطلحات والنفي.'
+    : 'احتفظ بالنص الأصلي في arabicText وoriginalText دون ترجمة أو إعادة صياغة.';
   const hints = buildContextHints({
     titleHint,
     subjectHint,
