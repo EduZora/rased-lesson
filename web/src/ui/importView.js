@@ -271,6 +271,7 @@ export function renderImportView(container, app) {
               <div class="stack-sm">
                 <h3 class="card-title">حلّل مجانًا عبر ChatGPT أو Gemini أو Claude</h3>
                 <p class="field-hint">انسخ تعليمات التحليل الموحدة وافتح المساعد الذي تستخدمه. بعد أن يعيد JSON، الصقه هنا؛ وسيحوّل راصد الحصة النتيجة إلى بنيته الموحدة ويتحقق من أرقام البوصلة واقتباسات الدليل.</p>
+                <p class="field-hint" style="color:var(--warning-ink);">تنبيه خصوصية: عند استخدام المساعد الخارجي سيُشارك نص الحصة معه مباشرةً من حسابك؛ احذف أسماء الطلبة وأي بيانات شخصية أو سرية قبل الإرسال.</p>
               </div>
               <div class="field">
                 <label class="field-label" for="external-assistant-provider">اختر المساعد</label>
