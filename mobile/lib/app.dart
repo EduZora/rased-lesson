@@ -94,8 +94,10 @@ class _RasedAppState extends State<RasedApp> {
   }
 
   Future<void> _handleSettingsChanged(AppSettings updated) async {
-    setState(() => _settings = updated);
+    // Persist first so a secure-storage failure cannot leave an unsaved key in memory.
     await widget.settingsService.saveSettings(updated);
+    if (!mounted) return;
+    setState(() => _settings = updated);
   }
 
   Future<int> _handleRestoreSamples() async {
