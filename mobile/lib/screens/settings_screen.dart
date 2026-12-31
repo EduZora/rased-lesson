@@ -105,9 +105,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
         _testMessage = 'الاتصال ناجح! مفتاح Gemini API صالح وجاهز للاستخدام.';
       });
     } on GeminiApiException catch (e) {
+      final authRejected =
+          e.statusCode == 400 || e.statusCode == 401 || e.statusCode == 403;
       final rejectedSavedKey =
-          candidate == widget.settings.apiKey.trim() &&
-          const [400, 401, 403].contains(e.statusCode);
+          candidate == widget.settings.apiKey.trim() && authRejected;
       if (rejectedSavedKey) {
         try {
           await widget.onSettingsChanged(widget.settings.copyWith(apiKey: ''));
