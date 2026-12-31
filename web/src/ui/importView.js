@@ -8,6 +8,7 @@
 import { formatDuration, normalizeLesson } from '../models/schema.js';
 import { buildLocalTranscriptLesson } from '../services/localAnalysis.js';
 import { EXTERNAL_ASSISTANTS, buildExternalAnalysisPrompt, normalizeExternalAnalysis } from '../services/providerBridge.js';
+import { parseYouTubeUrl } from '../services/youtube.js';
 import {
   ANALYSIS_MODEL,
   TRANSCRIBE_MODEL,
@@ -64,7 +65,9 @@ export function renderImportView(container, app) {
 
   const session = {
     mounted: true,
-    tab: 'file', // 'file' | 'text'
+    tab: 'file', // 'file' | 'text' | 'youtube'
+    youtubeUrl: '',
+    youtubeVideoId: '',
     mode: settings.transcriptionMode === 'verbatim' ? 'verbatim' : 'smart',
     translateToArabic: settings.translateToArabic !== false,
     titleHint: '',
@@ -158,6 +161,19 @@ export function renderImportView(container, app) {
               ${icon('file-text', 16)}
               <span>لصق نص جاهز</span>
             </button>
+            <button
+              type="button"
+              role="tab"
+              id="import-tab-youtube"
+              data-testid="import-tab-youtube"
+              class="segmented-btn ${session.tab === 'youtube' ? 'is-active' : ''}"
+              aria-selected="${session.tab === 'youtube' ? 'true' : 'false'}"
+              aria-controls="import-panel-youtube"
+              style="flex:1;"
+            >
+              ${icon('youtube', 16)}
+              <span>YouTube</span>
+            </button>
           </div>
 
           <!-- File Panel -->
@@ -185,6 +201,37 @@ export function renderImportView(container, app) {
             </label>
 
             <div id="import-file-preview"></div>
+          </div>
+
+          <!-- YouTube URL Panel -->
+          <div id="import-panel-youtube" role="tabpanel" aria-labelledby="import-tab-youtube" class="stack ${session.tab === 'youtube' ? '' : 'hidden'}">
+            <div class="field">
+              <label class="field-label" for="import-youtube-url">رابط فيديو الحصة على YouTube</label>
+              <input
+                id="import-youtube-url"
+                data-testid="import-youtube-url"
+                class="input"
+                type="url"
+                dir="ltr"
+                inputmode="url"
+                autocomplete="url"
+                placeholder="https://www.youtube.com/watch?v=..."
+                value="${escapeHtml(session.youtubeUrl)}"
+              />
+              <span class="field-hint">يدعم روابط المشاهدة والروابط المختصرة و Shorts و Live.</span>
+            </div>
+            <div class="row-wrap">
+              <button type="button" class="btn btn-primary" id="import-youtube-preview">
+                ${icon('play-circle', 16)}
+                <span>معاينة الفيديو</span>
+              </button>
+              <a class="btn btn-outline hidden" id="import-youtube-open" target="_blank" rel="noopener noreferrer">فتح الفيديو على YouTube</a>
+            </div>
+            <div id="import-youtube-player" class="stack-sm"></div>
+            <div class="alert-banner alert-info">
+              ${icon('info', 18)}
+              <span>الرابط يعرض الفيديو ويحفظ مصدره في التقرير. لا نستخرج صوت أو ترجمة YouTube تلقائيًا في هذه النسخة؛ الصق التفريغ من الفيديو في تبويب «لصق نص جاهز» ثم اختر التحليل المجاني أو أحد المساعدات. لا نستخدم طرق سحب غير موثقة لمحتوى YouTube.</span>
+            </div>
           </div>
 
           <!-- Text Panel -->
@@ -388,8 +435,14 @@ export function renderImportView(container, app) {
   const errorSlot = container.querySelector('#import-error-slot');
   const tabFileBtn = container.querySelector('#import-tab-file');
   const tabTextBtn = container.querySelector('#import-tab-text');
+  const tabYouTubeBtn = container.querySelector('#import-tab-youtube');
   const panelFile = container.querySelector('#import-panel-file');
   const panelText = container.querySelector('#import-panel-text');
+  const panelYouTube = container.querySelector('#import-panel-youtube');
+  const youtubeInput = container.querySelector('#import-youtube-url');
+  const youtubePreviewBtn = container.querySelector('#import-youtube-preview');
+  const youtubePlayer = container.querySelector('#import-youtube-player');
+  const youtubeOpenLink = container.querySelector('#import-youtube-open');
   const dropzone = container.querySelector('#import-dropzone');
   const fileInput = container.querySelector('#import-file-input');
   const filePreview = container.querySelector('#import-file-preview');
@@ -487,7 +540,19 @@ export function renderImportView(container, app) {
   function updatePipelinePreview() {
     if (!pipelineCard) return;
     const isText = session.tab === 'text';
-    const isVideo = !isText && Boolean(session.selectedMedia?.isVideo);
+    const isVideo = session.tab === 'file' && Boolean(session.selectedMedia?.isVideo);
+    const isYouTube = session.tab === 'youtube';
+
+    if (isYouTube) {
+      if (modeField) modeField.classList.add('hidden');
+      if (videoModeNote) videoModeNote.classList.add('hidden');
+      pipelineCard.innerHTML = `
+        <span class="field-label">مسار رابط YouTube</span>
+        <div class="row-wrap"><span class="badge badge-info">1. معاينة الرابط</span><span class="text-subtle">←</span><span class="badge badge-lang-ar">2. إدخال التفريغ</span></div>
+        <span class="field-hint">الصق نص الترجمة أو التفريغ في تبويب النص، ثم حلّله محليًا أو عبر ChatGPT أو Gemini أو Claude.</span>
+      `;
+      return;
+    }
 
     // Toggle smart/verbatim mode selector visibility accurately
     if (modeField) modeField.classList.toggle('hidden', isVideo || isText);
@@ -585,16 +650,22 @@ export function renderImportView(container, app) {
   }
 
   function setTab(nextTab) {
-    session.tab = nextTab === 'text' ? 'text' : 'file';
+    session.tab = ['file', 'text', 'youtube'].includes(nextTab) ? nextTab : 'file';
     const isFile = session.tab === 'file';
+    const isText = session.tab === 'text';
+    const isYouTube = session.tab === 'youtube';
     tabFileBtn?.classList.toggle('is-active', isFile);
     tabFileBtn?.setAttribute('aria-selected', isFile ? 'true' : 'false');
     tabFileBtn?.setAttribute('tabindex', isFile ? '0' : '-1');
-    tabTextBtn?.classList.toggle('is-active', !isFile);
-    tabTextBtn?.setAttribute('aria-selected', !isFile ? 'true' : 'false');
-    tabTextBtn?.setAttribute('tabindex', !isFile ? '0' : '-1');
+    tabTextBtn?.classList.toggle('is-active', isText);
+    tabTextBtn?.setAttribute('aria-selected', isText ? 'true' : 'false');
+    tabTextBtn?.setAttribute('tabindex', isText ? '0' : '-1');
+    tabYouTubeBtn?.classList.toggle('is-active', isYouTube);
+    tabYouTubeBtn?.setAttribute('aria-selected', isYouTube ? 'true' : 'false');
+    tabYouTubeBtn?.setAttribute('tabindex', isYouTube ? '0' : '-1');
     panelFile?.classList.toggle('hidden', !isFile);
-    panelText?.classList.toggle('hidden', isFile);
+    panelText?.classList.toggle('hidden', !isText);
+    panelYouTube?.classList.toggle('hidden', !isYouTube);
     renderError('');
     updatePipelinePreview();
   }
@@ -711,6 +782,11 @@ export function renderImportView(container, app) {
     if (session.isAnalyzing) return;
     syncFormInputs();
     renderError('');
+
+    if (session.tab === 'youtube') {
+      renderError('رابط YouTube لا يرفع الصوت تلقائيًا إلى محرك التحليل. افتح تبويب «لصق نص جاهز»، والصق تفريغ الفيديو أولًا؛ سيظل الرابط محفوظًا كمصدر للحصة.');
+      return;
+    }
 
     const currentSettings = app.getState().settings || {};
     const apiKey = String(currentSettings.apiKey || '').trim();
@@ -836,7 +912,8 @@ export function renderImportView(container, app) {
         transcript,
         titleHint: session.titleHint,
         subjectHint: session.subjectHint,
-        sourceType: isText ? 'pastedText' : (media?.sourceType || 'recording'),
+        sourceType: session.youtubeVideoId ? 'youtubeVideo' : (isText ? 'pastedText' : (media?.sourceType || 'recording')),
+        sourceUrl: session.youtubeUrl || '',
         durationSeconds: media?.durationSeconds || 0,
         mediaFileName: media?.fileName || null,
         mediaFileSize: media?.blob?.size ?? null,
@@ -884,8 +961,42 @@ export function renderImportView(container, app) {
 
   tabFileBtn?.addEventListener('click', () => setTab('file'));
   tabTextBtn?.addEventListener('click', () => setTab('text'));
+  tabYouTubeBtn?.addEventListener('click', () => setTab('youtube'));
   tabFileBtn?.addEventListener('keydown', handleTabKeyDown);
   tabTextBtn?.addEventListener('keydown', handleTabKeyDown);
+  tabYouTubeBtn?.addEventListener('keydown', handleTabKeyDown);
+
+  youtubePreviewBtn?.addEventListener('click', () => {
+    const parsed = parseYouTubeUrl(youtubeInput?.value || '');
+    if (!parsed) {
+      if (youtubePlayer) youtubePlayer.innerHTML = '<div class="alert-banner alert-error">الرابط غير صالح. استخدم رابط YouTube كاملًا أو رابط youtu.be صحيحًا.</div>';
+      return;
+    }
+    session.youtubeUrl = parsed.canonicalUrl;
+    session.youtubeVideoId = parsed.videoId;
+    if (youtubeInput) youtubeInput.value = parsed.canonicalUrl;
+    if (youtubeOpenLink) {
+      youtubeOpenLink.href = parsed.canonicalUrl;
+      youtubeOpenLink.classList.remove('hidden');
+    }
+    if (youtubePlayer) {
+      youtubePlayer.innerHTML = `
+        <div class="card card-muted stack-sm">
+          <div class="row-between"><strong>معاينة الفيديو</strong><span class="badge badge-info">YouTube</span></div>
+          <div style="position:relative; width:100%; aspect-ratio:16/9; overflow:hidden; border-radius:var(--radius-md); background:#000;">
+            <iframe src="${escapeHtml(parsed.embedUrl)}" title="معاينة فيديو الحصة على YouTube" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen style="position:absolute; inset:0; width:100%; height:100%; border:0;"></iframe>
+          </div>
+          <span class="field-hint">بعد المعاينة انتقل إلى تبويب «لصق نص جاهز» لإضافة التفريغ، وسيبقى رابط الفيديو مرتبطًا بالحصة.</span>
+        </div>
+      `;
+    }
+    updatePipelinePreview();
+  });
+
+  youtubeInput?.addEventListener('change', () => {
+    session.youtubeUrl = youtubeInput.value.trim();
+    session.youtubeVideoId = parseYouTubeUrl(session.youtubeUrl)?.videoId || '';
+  });
 
   fileInput?.addEventListener('change', () => {
     const file = fileInput.files?.[0];
@@ -958,6 +1069,7 @@ export function renderImportView(container, app) {
         transcript: session.pastedText,
         titleHint: session.titleHint,
         subjectHint: session.subjectHint,
+        youtubeUrl: session.youtubeUrl,
       });
       if (externalPrompt) {
         externalPrompt.value = prompt;
@@ -989,6 +1101,8 @@ export function renderImportView(container, app) {
         transcript: session.pastedText,
         titleHint: session.titleHint,
         subjectHint: session.subjectHint,
+        sourceType: session.youtubeVideoId ? 'youtubeVideo' : 'pastedText',
+        sourceUrl: session.youtubeUrl || '',
         provider: assistant.label,
       });
       externalImportBtn.disabled = true;
