@@ -203,6 +203,16 @@ describe('testApiKey', () => {
     assert.equal(errRes.ok, false);
     assert.equal(errRes.statusCode, 401);
     assert.ok(errRes.message.includes('AI Studio'));
+
+    const forbiddenRes = await testApiKey(MOCK_KEY, {
+      fetchImpl: async (url, init) => {
+        assertCleanRequestHeadersAndPayload(url, init);
+        return jsonRes({ error: { code: 'PERMISSION_DENIED', message: 'API key is not permitted.' } }, 403);
+      },
+    });
+    assert.equal(forbiddenRes.ok, false);
+    assert.equal(forbiddenRes.statusCode, 403);
+    assert.ok(forbiddenRes.message.length > 0);
   });
 });
 
