@@ -349,7 +349,8 @@ class Tier1FeaturesTest(E2ETestCase):
             page.get_by_test_id("import-text-area").fill(transcript)
             expect(page.locator("#external-assistant-provider")).to_be_visible()
             expect(page.locator("#external-assistant-open")).to_be_visible()
-            self.assertIn("#001", page.locator("#external-assistant-prompt").get_attribute("value") or "")
+            page.locator("#external-assistant-open").click()
+            self.assertIn("#001", page.locator("#external-assistant-prompt").input_value())
 
         with self.subTest("local_analysis_uses_only_supplied_transcript"):
             self.gemini.reset_requests()
