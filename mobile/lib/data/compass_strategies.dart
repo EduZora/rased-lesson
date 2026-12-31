@@ -23,8 +23,8 @@ class CompassStrategy {
   final List<String> cues;
 
   String get promptLine {
-    final cueText = cues.isEmpty ? goal : cues.join('، ');
-    return '#${id.toString().padLeft(3, '0')} | $name | $english | $categoryLabel | $goal | $summary | علامات الخطوات: $cueText';
+    final cueText = cues.isEmpty ? goal : cues.join('؛ ');
+    return '#${id.toString().padLeft(3, '0')} | $name | $english | $categoryLabel | خطوات مميزة: $cueText';
   }
 }
 
