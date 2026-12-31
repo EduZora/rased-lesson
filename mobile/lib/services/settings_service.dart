@@ -79,8 +79,8 @@ class SettingsService {
     }
   }
 
-  /// Saves the Gemini API key securely, falling back to [SharedPreferences]
-  /// if secure storage throws on the current device.
+  /// Saves the Gemini API key only in the platform secure storage.
+  /// Never downgrades to plain-text preferences when the keystore fails.
   Future<void> saveApiKey(String apiKey) async {
     final trimmed = apiKey.trim();
     final prefs = await _getPrefs();
@@ -94,30 +94,37 @@ class SettingsService {
       await _secureStorage.write(key: _apiKeySecureKey, value: trimmed);
       await prefs.remove(_apiKeyFallbackKey);
     } catch (_) {
-      await prefs.setString(_apiKeyFallbackKey, trimmed);
+      await prefs.remove(_apiKeyFallbackKey);
+      throw StateError(
+        'تعذّر حفظ مفتاح Gemini داخل التخزين الآمن لهذا الجهاز. '
+        'لم يُحفظ المفتاح في SharedPreferences كبديل غير مشفّر.',
+      );
     }
   }
 
-  /// Deletes the saved Gemini API key from both secure and fallback storage.
+  /// Removes the secure key and any legacy plain-text fallback value.
   Future<void> clearApiKey() async {
     final prefs = await _getPrefs();
+    Object? secureError;
     try {
       await _secureStorage.delete(key: _apiKeySecureKey);
-    } catch (_) {
-      // Ignore secure storage failures when clearing.
+    } catch (error) {
+      secureError = error;
     }
     await prefs.remove(_apiKeyFallbackKey);
+    if (secureError != null) {
+      throw StateError('تعذّر تأكيد حذف مفتاح Gemini من التخزين الآمن.');
+    }
   }
 
   Future<String> _readApiKey(SharedPreferences prefs) async {
+    // Remove legacy plain-text keys from previous app versions.
+    await prefs.remove(_apiKeyFallbackKey);
     try {
-      final secureValue = await _secureStorage.read(key: _apiKeySecureKey);
-      if (secureValue != null && secureValue.trim().isNotEmpty) {
-        return secureValue.trim();
-      }
+      return (await _secureStorage.read(key: _apiKeySecureKey) ?? '').trim();
     } catch (_) {
-      // Fall back to SharedPreferences below.
+      // Fail closed: do not recover the key from unencrypted preferences.
+      return '';
     }
-    return (prefs.getString(_apiKeyFallbackKey) ?? '').trim();
   }
 }
