@@ -293,17 +293,37 @@ class Tier1FeaturesTest(E2ETestCase):
                 }
             )
             page.get_by_test_id("import-analyze-btn").click()
-            self.wait_for_detail_loaded()
 
+            # Step 1: transcription only. No pedagogical report is created until the user reviews the text.
+            transcript_area = page.get_by_test_id("import-text-area")
+            expect(transcript_area).to_be_visible(timeout=12_000)
+            transcript_area.wait_for(state="visible")
+            page.wait_for_function(
+                "() => document.querySelector('[data-testid=\\\"import-text-area\\\"]')?.value?.length > 20",
+                timeout=12_000,
+            )
             transcribe_reqs = self.gemini.requests_matching(model="gemini-transcribe-1")
             helium_reqs = self.gemini.requests_matching(model="gemini-helium")
             delete_reqs = self.gemini.requests_matching(method="DELETE", path_contains="/v1beta/files/")
-            self.assertEqual(len(transcribe_reqs), 1, "Expected 1 gemini-transcribe-1 call")
+            self.assertEqual(len(transcribe_reqs), 1, "Expected one transcription call")
             self.assertIn("/v1beta/interactions", transcribe_reqs[0].url)
             self.assertIn("Photosynthesis", transcribe_reqs[0].post_data)
-            self.assertEqual(len(helium_reqs), 1, "Expected 1 gemini-helium call")
-            self.assertIn("/v1/interactions", helium_reqs[0].url)
-            self.assertGreaterEqual(len(delete_reqs), 1, "Expected DELETE cleanup call")
+            self.assertEqual(len(helium_reqs), 0, "Analysis must wait for transcript review")
+            self.assertGreaterEqual(len(delete_reqs), 1, "Temporary transcription upload must be deleted")
+
+            # Step 2: correct the actual transcript, then explicitly start lesson analysis.
+            reviewed_transcript = (
+                "النص المعتمد بعد المراجعة: فكّروا فرديًا لمدة دقيقة ثم ناقشوا مع زميلكم. "
+                "ما وظيفة البلاستيدات الخضراء في عملية التمثيل الضوئي؟"
+            )
+            transcript_area.fill(reviewed_transcript)
+            page.get_by_test_id("import-analyze-btn").click()
+            self.wait_for_detail_loaded()
+            helium_reqs = self.gemini.requests_matching(model="gemini-helium")
+            self.assertEqual(len(helium_reqs), 1, "Expected one analysis call after review")
+            self.assertIn("النص المعتمد بعد مراجعة المستخدم", helium_reqs[0].post_data)
+            self.assertIn(reviewed_transcript, helium_reqs[0].post_data)
+            self.assertEqual(self.gemini.count_requests(model="gemini-transcribe-1"), 1)
 
         with self.subTest("video_direct_pipeline_skips_transcribe"):
             self.gemini.reset_requests()
