@@ -249,6 +249,12 @@ export function renderImportView(container, app) {
                 style="min-height: 220px;"
                 placeholder="الصق هنا نص الحصة باللغة العربية أو الإنجليزية أو كليهما معًا..."
               >${escapeHtml(session.pastedText)}</textarea>
+              ${session.selectedMedia?.sourceType === 'recording' && session.pastedText ? `
+                <div class="alert-banner alert-warning" role="note">
+                  ${icon('alert-triangle', 17)}
+                  <span>هذا تفريغ أولي التقطه المتصفح أثناء التسجيل، وقد يخطئ في الكلمات أو المصطلحات. راجعه وصححه هنا قبل التحليل؛ ملف الصوت الأصلي محفوظ وسيظل مرتبطًا بالتقرير.</span>
+                </div>
+              ` : ''}
               <span class="field-hint">يُستخدم النص كما أدخلته؛ ويمكن للتحليل الأولي المجاني استخراج عبارات وأسئلة حرفية دون افتراض توقيتات أو نتائج غير موجودة.</span>
             </div>
 
