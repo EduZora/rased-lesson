@@ -54,7 +54,6 @@ jobs:
           channel: stable
           flutter-version: '3.50.0'
           cache: true
-          pubspec-path: mobile/pubspec.yaml
       - name: Install Flutter dependencies
         working-directory: mobile
         run: flutter pub get --enforce-lockfile
