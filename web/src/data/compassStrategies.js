@@ -1856,7 +1856,7 @@ export function getCompassStrategyById(id) {
 }
 export function formatCompassCatalogForPrompt() {
   return COMPASS_STRATEGIES.map((item) => {
-    const cues = item.cues.length ? item.cues.join('، ') : item.goal;
-    return `#${String(item.id).padStart(3, '0')} | ${item.name} | ${item.english} | ${item.categoryLabel} | ${item.goal} | ${item.summary} | علامات الخطوات: ${cues}`;
+    const cues = item.cues.length ? item.cues.join('؛ ') : item.goal;
+    return `#${String(item.id).padStart(3, '0')} | ${item.name} | ${item.english} | ${item.categoryLabel} | خطوات مميزة: ${cues}`;
   }).join('\n');
 }
