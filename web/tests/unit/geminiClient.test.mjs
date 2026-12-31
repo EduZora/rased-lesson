@@ -561,7 +561,7 @@ describe('Background polling base matching, store:false omission, retries & abor
   });
 
   it('passes original timestamp annotations separately while analyzing the reviewed transcript text', async () => {
-    const timestampSource = '[00:10-00:18] ما وظيفة الغشاء؟';
+    const timestampSource = '[00:10 - 00:18] ما وظيفة الغشاء؟';
     const reviewedText = 'ما وظيفة الغشاء؟';
     const lesson = await analyzeTranscriptText({
       apiKey: MOCK_KEY,
@@ -574,7 +574,16 @@ describe('Background polling base matching, store:false omission, retries & abor
           assert.ok(body.input[0].text.includes(timestampSource));
           assert.ok(body.input[0].text.includes(reviewedText));
           assert.ok(body.input[0].text.includes('النص المعتمد بعد مراجعة المستخدم'));
-          return jsonRes(wrapSteps(JSON.stringify(buildAnalysisObject())));
+          return jsonRes(wrapSteps(JSON.stringify(buildAnalysisObject({
+            segments: [{
+              id: 'reviewed-seg',
+              startTime: '99:99',
+              endTime: '99:99',
+              arabicText: reviewedText,
+              originalText: reviewedText,
+            }],
+            strategies: [],
+          }))));
         }
         throw new Error(`Unexpected: ${url}`);
       },
@@ -582,8 +591,8 @@ describe('Background polling base matching, store:false omission, retries & abor
     assert.equal(lesson.rawTranscript, reviewedText);
     assert.equal(lesson.segments.length, 1);
     assert.equal(lesson.segments[0].originalText, reviewedText);
-    assert.equal(lesson.segments[0].startTime, '00:12');
-    assert.equal(lesson.segments[0].endTime, '00:30');
+    assert.equal(lesson.segments[0].startTime, '00:10');
+    assert.equal(lesson.segments[0].endTime, '00:18');
   });
 
   it('retries 503 and 429 rate_limit, does NOT retry 429 quota_exceeded or 401, handles HTTP 200 failed', async () => {
