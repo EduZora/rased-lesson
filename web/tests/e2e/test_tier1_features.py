@@ -227,6 +227,7 @@ class Tier1FeaturesTest(E2ETestCase):
         with self.subTest("tabs_and_dropzone_visible"):
             expect(page.get_by_test_id("import-tab-file")).to_be_visible()
             expect(page.get_by_test_id("import-tab-text")).to_be_visible()
+            expect(page.get_by_test_id("import-tab-youtube")).to_be_visible()
             expect(page.get_by_test_id("import-dropzone")).to_be_visible()
 
         with self.subTest("attach_audio_file"):
@@ -337,6 +338,19 @@ class Tier1FeaturesTest(E2ETestCase):
             self.assertEqual(len(helium_reqs), 1)
             self.assertIn("/v1/interactions", helium_reqs[0].url)
 
+        with self.subTest("YouTube_link_preview_and_provider_handoff"):
+            self.nav("import")
+            page.get_by_test_id("import-tab-youtube").click()
+            page.get_by_test_id("import-youtube-url").fill("https://youtu.be/abcdefghijk")
+            page.locator("#import-youtube-preview").click()
+            expect(page.locator("#import-youtube-player iframe")).to_be_visible()
+            page.get_by_test_id("import-tab-text").click()
+            transcript = "فكّر بمفردك في السؤال، ثم زاوج زميلك، وبعد ذلك شارك الفكرة مع الجميع."
+            page.get_by_test_id("import-text-area").fill(transcript)
+            expect(page.locator("#external-assistant-provider")).to_be_visible()
+            expect(page.locator("#external-assistant-open")).to_be_visible()
+            self.assertIn("#001", page.locator("#external-assistant-prompt").get_attribute("value") or "")
+
         with self.subTest("local_analysis_uses_only_supplied_transcript"):
             self.gemini.reset_requests()
             self.nav("import")
@@ -346,7 +360,8 @@ class Tier1FeaturesTest(E2ETestCase):
             page.get_by_test_id("import-demo-btn").click()
             self.wait_for_detail_loaded()
             self.assertEqual(len(self.gemini.recorded), 0)
-            self.assertIn(transcript, page.get_by_test_id("detail-tab-transcript").inner_text())
+            page.get_by_test_id("detail-tab-transcript").click()
+            self.assertIn(transcript, page.locator("#detail-panel-transcript").inner_text())
 
         self.assert_no_runtime_errors()
 
