@@ -703,7 +703,7 @@ export function renderImportView(container, app) {
     if (!analyzeBtn) return;
     const label = analyzeBtn.querySelector('span');
     if (!label) return;
-    if (session.tab === 'file' && session.selectedMedia?.blob && !session.selectedMedia.isVideo && !session.pastedText.trim()) {
+    if (session.tab === 'file' && session.selectedMedia?.blob && !session.selectedMedia.isVideo) {
       label.textContent = 'تفريغ الصوت لمراجعته';
     } else if (session.tab === 'text' && session.selectedMedia?.blob && session.transcriptionNeedsReview) {
       label.textContent = 'تحليل النص بعد المراجعة';
@@ -866,7 +866,7 @@ export function renderImportView(container, app) {
 
     try {
       let lesson;
-      if (!isText && session.selectedMedia?.blob && !session.selectedMedia.isVideo && !session.pastedText.trim()) {
+      if (!isText && session.selectedMedia?.blob && !session.selectedMedia.isVideo) {
         const media = session.selectedMedia;
         const transcription = await transcribeMedia({
           apiKey,
