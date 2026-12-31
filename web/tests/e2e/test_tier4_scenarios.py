@@ -245,6 +245,10 @@ class Tier4ScenariosTest(E2ETestCase):
         self.create_demo_lesson_from_recorder()
 
         self.nav("import")
+        page.get_by_test_id("import-tab-text").click()
+        page.get_by_test_id("import-text-area").fill(
+            "فكّر بمفردك في السؤال، ثم زاوج زميلك، وبعد ذلك شارك الفكرة مع الجميع. ما الذي تعلمته؟"
+        )
         page.get_by_test_id("import-demo-btn").click()
         self.wait_for_detail_loaded()
 
