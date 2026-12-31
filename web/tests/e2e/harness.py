@@ -398,8 +398,11 @@ class E2ETestCase(unittest.TestCase):
             is_checked = remember_toggle.is_checked()
             if is_checked != remember:
                 remember_toggle.click()
-        self.page.get_by_test_id("settings-api-save").click()
-        self.page.wait_for_timeout(150)
+        self.gemini.set_mode("test_key_ok")
+        self.page.get_by_test_id("settings-api-test").click()
+        expect(self.page.get_by_test_id("settings-api-status")).to_contain_text(
+            "نجح الاختبار", timeout=12_000
+        )
 
     def open_first_lesson(self) -> None:
         """Navigate Home and click the first rendered lesson card."""
