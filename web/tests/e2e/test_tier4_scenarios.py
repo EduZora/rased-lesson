@@ -37,8 +37,7 @@ class Tier4ScenariosTest(E2ETestCase):
         )
         page.get_by_test_id("import-title").fill("ملاحظة حصة العلوم — الصف الثامن")
         page.get_by_test_id("import-subject").fill("العلوم")
-        page.get_by_test_id("import-analyze-btn").click()
-        self.wait_for_detail_loaded()
+        reviewed_transcript = self.transcribe_audio_review_then_analyze()
 
         # Review Tab 1: Transcript + AR/EN toggle
         page.get_by_test_id("detail-tab-transcript").click()
