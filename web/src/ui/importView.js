@@ -26,6 +26,30 @@ import { escapeHtml, icon } from '../utils/dom.js';
 
 let activeSession = null;
 
+/** Waits briefly during local analysis and remains cancellable on view unmount. */
+function abortableSleep(ms, signal) {
+  if (signal?.aborted) {
+    const error = new Error('تم إلغاء التحليل الأولي.');
+    error.name = 'AbortError';
+    return Promise.reject(error);
+  }
+
+  return new Promise((resolve, reject) => {
+    const onAbort = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', onAbort);
+      const error = new Error('تم إلغاء التحليل الأولي.');
+      error.name = 'AbortError';
+      reject(error);
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, Math.max(0, Number(ms) || 0));
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
 function createUniqueId(prefix = 'lesson') {
   if (typeof globalThis.crypto?.randomUUID === 'function') {
     return `${prefix}-${globalThis.crypto.randomUUID()}`;
