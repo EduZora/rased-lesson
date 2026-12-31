@@ -568,6 +568,8 @@ describe('Background polling base matching, store:false omission, retries & abor
         if (url === `${V1_BASE}/interactions`) {
           const body = JSON.parse(init.body);
           assert.ok(body.input[0].text.includes(timestampSource));
+          assert.ok(body.input[0].text.includes(reviewedText));
+          assert.ok(body.input[0].text.includes('النص المعتمد بعد مراجعة المستخدم'));
           return jsonRes(wrapSteps(JSON.stringify(buildAnalysisObject())));
         }
         throw new Error(`Unexpected: ${url}`);
