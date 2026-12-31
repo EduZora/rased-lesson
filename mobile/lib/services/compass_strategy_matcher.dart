@@ -6,6 +6,7 @@ String normalizeCompassEvidence(String value) {
   return value
       .toLowerCase()
       .replaceAll(RegExp(r'[\u064B-\u065F\u0670\u0640]'), '')
+      .replaceAll(RegExp(r'[،؛؟]'), ' ')
       .replaceAll(RegExp(r'[^\u0600-\u06FFa-z0-9]+'), ' ')
       .trim()
       .replaceAll(RegExp(r'\s+'), ' ');
