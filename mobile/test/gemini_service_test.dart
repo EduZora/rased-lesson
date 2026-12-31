@@ -48,16 +48,17 @@ void main() {
           'speaker': 'المعلمة',
           'sectionTitle': 'المقدمة',
           'detectedLanguage': language,
-          'arabicText': 'اليوم نشرح عملية التمثيل الضوئي.',
-          'originalText': 'Today we explain photosynthesis.',
+          'arabicText': 'فكروا بمفردكم، ثم زاوجوا مع زميلكم، وبعدها شاركوا أفكاركم مع الجميع.',
+          'originalText': 'Think independently, pair with a classmate, then share your ideas with everyone.',
         },
       ],
       'strategies': [
         {
-          'name': 'فكّر-زاوج-شارك',
-          'category': 'التعلّم التعاوني',
+          'compassId': 1,
+          'name': 'فكّر، زاوج، شارك',
+          'category': 'التفكير والتحليل',
           'description': 'مناقشة ثنائية قبل المشاركة الجماعية.',
-          'evidenceQuote': 'فكروا ثم ناقشوا مع زميلكم',
+          'evidenceQuote': 'Think independently, pair with a classmate, then share your ideas with everyone.',
           'timestamp': '00:00',
           'confidence': 'high',
         },
@@ -304,7 +305,7 @@ void main() {
           assertNoDeprecatedFields(request.body);
           transcribeBody = jsonDecode(request.body) as Map<String, dynamic>;
           return http.Response(
-            jsonEncode(wrapInSteps('Today we explain photosynthesis.')),
+            jsonEncode(wrapInSteps('Think independently, pair with a classmate, then share your ideas with everyone.')),
             200,
           );
         }
