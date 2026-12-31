@@ -1,8 +1,8 @@
 /**
  * «راصد الحصة» — Media & Text Import + Analysis Pipeline View
  * Supports real audio/video drag-and-drop, `.webm` audio-vs-video probing,
- * pasted transcript text, CORS-safe Gemini analysis with AbortController cancel,
- * and an explicit zero-key demo analysis sandbox.
+ * pasted transcripts, YouTube source links, provider-neutral assistant handoff,
+ * and evidence-only local analysis when no external API key is available.
  */
 
 import { formatDuration, normalizeLesson } from '../models/schema.js';
@@ -107,6 +107,7 @@ export function renderImportView(container, app) {
       if (pending.subjectHint) session.subjectHint = pending.subjectHint;
       if (pending.draftCaption && !session.pastedText) {
         session.pastedText = pending.draftCaption;
+        session.tab = 'text';
       }
     }
   }
@@ -792,8 +793,8 @@ export function renderImportView(container, app) {
     const apiKey = String(currentSettings.apiKey || '').trim();
     if (!apiKey) {
       renderError(
-        'لا يوجد مفتاح Gemini API محفوظ. أدخل مفتاحك في صفحة الإعدادات أو جرّب «تشغيل تحليل تجريبي (بدون مفتاح)».',
-        { needsKey: true }
+        'التحليل المباشر عبر Gemini يحتاج مفتاح API. يمكنك بدلًا من ذلك استخدام التحليل المحلي من التفريغ، أو نسخ الطلب إلى ChatGPT أو Gemini أو Claude من لوحة المساعد الخارجي.',
+        { needsKey: false }
       );
       return;
     }
@@ -813,7 +814,7 @@ export function renderImportView(container, app) {
 
     const controller = new AbortController();
     session.abortController = controller;
-    setAnalyzing(true, 'جارٍ الاتصال بـ Gemini…', 0.08);
+    setAnalyzing(true, 'جارٍ إرسال المصدر إلى محرك Gemini…', 0.08);
 
     try {
       let lesson;
@@ -853,10 +854,17 @@ export function renderImportView(container, app) {
 
       if (!session.mounted) return;
       updateProgress('جارٍ حفظ الحصة محليًا…', 0.98);
-      const saved = await persistLessonWithOptionalMedia(
-        lesson,
-        isText ? null : session.selectedMedia
-      );
+      const sourceMedia = session.selectedMedia;
+      lesson = normalizeLesson({
+        ...lesson,
+        sourceType: session.youtubeVideoId ? 'youtubeVideo' : (sourceMedia?.sourceType || lesson.sourceType),
+        sourceUrl: session.youtubeUrl || lesson.sourceUrl || null,
+        durationSeconds: sourceMedia?.durationSeconds || lesson.durationSeconds,
+        mediaMimeType: sourceMedia?.mimeType || lesson.mediaMimeType,
+        mediaFileName: sourceMedia?.fileName || lesson.mediaFileName,
+        mediaFileSize: sourceMedia?.blob?.size ?? lesson.mediaFileSize,
+      });
+      const saved = await persistLessonWithOptionalMedia(lesson, sourceMedia);
 
       if (!session.mounted) return;
       setAnalyzing(false);
@@ -888,7 +896,7 @@ export function renderImportView(container, app) {
     renderError('');
 
     const isText = session.tab === 'text';
-    const media = isText ? null : session.selectedMedia;
+    const media = session.selectedMedia;
     const transcript = String(session.pastedText || '').trim();
     if (!transcript) {
       renderError(
@@ -912,7 +920,7 @@ export function renderImportView(container, app) {
         transcript,
         titleHint: session.titleHint,
         subjectHint: session.subjectHint,
-        sourceType: session.youtubeVideoId ? 'youtubeVideo' : (isText ? 'pastedText' : (media?.sourceType || 'recording')),
+        sourceType: session.youtubeVideoId ? 'youtubeVideo' : (media?.sourceType || 'pastedText'),
         sourceUrl: session.youtubeUrl || '',
         durationSeconds: media?.durationSeconds || 0,
         mediaFileName: media?.fileName || null,
@@ -953,8 +961,13 @@ export function renderImportView(container, app) {
       event.preventDefault();
       if (event.key === 'Home') setTab('file');
       else if (event.key === 'End') setTab('text');
-      else setTab(session.tab === 'file' ? 'text' : 'file');
-      const focusTarget = session.tab === 'file' ? tabFileBtn : tabTextBtn;
+      else {
+        const tabs = ['file', 'text', 'youtube'];
+        const current = Math.max(0, tabs.indexOf(session.tab));
+        const step = event.key === 'ArrowLeft' ? 1 : -1;
+        setTab(tabs[(current + step + tabs.length) % tabs.length]);
+      }
+      const focusTarget = session.tab === 'file' ? tabFileBtn : session.tab === 'text' ? tabTextBtn : tabYouTubeBtn;
       focusTarget?.focus();
     }
   };
@@ -1106,7 +1119,17 @@ export function renderImportView(container, app) {
         provider: assistant.label,
       });
       externalImportBtn.disabled = true;
-      const saved = await persistLessonWithOptionalMedia(lesson, null);
+      const sourceMedia = session.youtubeVideoId ? null : session.selectedMedia;
+      lesson = normalizeLesson({
+        ...lesson,
+        sourceType: session.youtubeVideoId ? 'youtubeVideo' : (sourceMedia?.sourceType || lesson.sourceType),
+        sourceUrl: session.youtubeUrl || lesson.sourceUrl || null,
+        durationSeconds: sourceMedia?.durationSeconds || lesson.durationSeconds,
+        mediaMimeType: sourceMedia?.mimeType || lesson.mediaMimeType,
+        mediaFileName: sourceMedia?.fileName || lesson.mediaFileName,
+        mediaFileSize: sourceMedia?.blob?.size ?? lesson.mediaFileSize,
+      });
+      const saved = await persistLessonWithOptionalMedia(lesson, sourceMedia);
       app.showToast(`تم اعتماد نتيجة ${assistant.label} بعد توحيدها والتحقق من الشواهد.`, 'success');
       app.navigate('detail', { id: saved.id });
     } catch (err) {
