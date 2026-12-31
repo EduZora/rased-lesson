@@ -324,6 +324,7 @@ export function buildLessonMarkdown(lesson, opts = {}) {
   lines.push(`| التاريخ | ${formatDateAr(safe.createdAt) || safe.createdAt} |`);
   lines.push(`| المدة | ${formatDuration(safe.durationSeconds)} |`);
   lines.push(`| المصدر | ${SOURCE_TYPE_LABELS[safe.sourceType] || safe.sourceType} |`);
+  if (safe.sourceUrl) lines.push(`| رابط المصدر | ${safe.sourceUrl} |`);
   lines.push(`| اللغة | ${LANGUAGE_LABELS[safe.detectedLanguage] || safe.detectedLanguage} (عربي ${safe.languageBreakdown.ar}% / إنجليزي ${safe.languageBreakdown.en}%) |`);
   if (o.includeClassification) {
     if (cls.subject) lines.push(`| المادة | ${cls.subject} |`);
