@@ -19,7 +19,7 @@ export const MEDIA_STORE = 'media';
 export const SETTINGS_KEY = 'rased_settings_v1';
 export const SESSION_API_KEY = 'rased_api_key_session';
 export const API_KEY_STORAGE_VERSION_KEY = 'rased_api_key_storage_version';
-const API_KEY_STORAGE_VERSION = '2';
+const API_KEY_STORAGE_VERSION = '3';
 export const THEME_KEY = 'rased_theme';
 
 // In-memory fallbacks for restricted private mode, quota denial, or Node.js tests.
@@ -520,17 +520,14 @@ export function loadSettings() {
     }
   }
 
-  // Migrate legacy installations: the former default stored keys in localStorage
-  // without explicit consent. Move a legacy key to this session only, remove it
-  // from persistent settings, and require users to opt in again to device memory.
+  // Version 3 requires every existing key to pass a fresh live check.
+  // Older builds allowed saving before verification, so remove both legacy
+  // locations instead of silently treating an unverified key as accepted.
   const storageVersion = readStorageItem('local', API_KEY_STORAGE_VERSION_KEY);
   if (storageVersion !== API_KEY_STORAGE_VERSION) {
-    const legacyKey = String(rawObj.apiKey || '').trim();
     rawObj = { ...rawObj, apiKey: '', rememberApiKey: false };
     writeStorageItem('local', SETTINGS_KEY, JSON.stringify(rawObj));
-    if (legacyKey && !readStorageItem('session', SESSION_API_KEY)) {
-      writeStorageItem('session', SESSION_API_KEY, legacyKey);
-    }
+    removeStorageItem('session', SESSION_API_KEY);
     writeStorageItem('local', API_KEY_STORAGE_VERSION_KEY, API_KEY_STORAGE_VERSION);
   }
 

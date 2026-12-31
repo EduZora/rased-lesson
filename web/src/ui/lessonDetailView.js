@@ -562,6 +562,7 @@ export function renderLessonDetailView(container, app) {
         ${lesson.classification?.topic ? `<span style="overflow-wrap:anywhere; word-break:break-word; min-width:0; max-width:100%;">• ${escapeHtml(lesson.classification.topic)}</span>` : ''}
         ${lesson.createdAt ? `<span>• ${escapeHtml(formatRelativeDate(lesson.createdAt))}</span>` : ''}
       </div>
+      ${lesson.sourceUrl ? `<div class="row-wrap"><a class="btn btn-outline btn-sm" href="${escapeHtml(lesson.sourceUrl)}" target="_blank" rel="noopener noreferrer">${icon('external-link', 14)}<span>فتح مصدر الفيديو</span></a></div>` : ''}
 
       ${Array.isArray(lesson.tags) && lesson.tags.length > 0 ? `
         <div class="row-wrap" style="gap:6px; margin-block-start:2px;">
@@ -1565,6 +1566,7 @@ export function renderLessonDetailView(container, app) {
     const lesson = getFreshLesson();
     const cls = lesson.classification || {};
     const breakdown = lesson.languageBreakdown || { ar: 100, en: 0 };
+    const hasModelRating = cls.overallRating !== null && cls.overallRating !== undefined;
     const ratingVal = Number(cls.overallRating) || 0;
     const objectives = Array.isArray(cls.objectives) ? cls.objectives : [];
     const checkedObj = new Set(Array.isArray(lesson.checkedObjectives) ? lesson.checkedObjectives : []);
@@ -1637,7 +1639,7 @@ export function renderLessonDetailView(container, app) {
                   })
                   .join('')}
               </div>
-              <span class="badge badge-warning tabular-nums"><span dir="ltr" class="tabular-nums">${escapeHtml(ratingVal.toFixed(1))} / 5</span></span>
+              <span class="badge badge-warning tabular-nums"><span dir="ltr" class="tabular-nums">${hasModelRating ? `${escapeHtml(ratingVal.toFixed(1))} / 5` : "غير محتسب"}</span></span>
             </div>
           </div>
 

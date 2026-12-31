@@ -16,6 +16,7 @@ import {
   uploadFile,
   deleteRemoteFile,
   analyzeMedia,
+  transcribeMedia,
   analyzeTranscriptText,
 } from '../../src/services/geminiClient.js';
 
@@ -202,6 +203,16 @@ describe('testApiKey', () => {
     assert.equal(errRes.ok, false);
     assert.equal(errRes.statusCode, 401);
     assert.ok(errRes.message.includes('AI Studio'));
+
+    const forbiddenRes = await testApiKey(MOCK_KEY, {
+      fetchImpl: async (url, init) => {
+        assertCleanRequestHeadersAndPayload(url, init);
+        return jsonRes({ error: { code: 'PERMISSION_DENIED', message: 'API key is not permitted.' } }, 403);
+      },
+    });
+    assert.equal(forbiddenRes.ok, false);
+    assert.equal(forbiddenRes.statusCode, 403);
+    assert.ok(forbiddenRes.message.length > 0);
   });
 });
 
@@ -476,6 +487,56 @@ describe('analyzeMedia pipelines', () => {
   });
 });
 
+describe('Reviewable audio transcription', () => {
+  it('returns a transcript for review without running the analysis model and deletes the remote upload', async () => {
+    const requests = [];
+    const result = await transcribeMedia({
+      apiKey: MOCK_KEY,
+      blob: new Blob(['audio-bytes'], { type: 'audio/webm' }),
+      fileName: 'review-first.webm',
+      mimeType: 'audio/webm',
+      durationSeconds: 300,
+      mode: 'verbatim',
+      pollIntervalMs: 1,
+      interactionPollIntervalMs: 1,
+      retryBaseDelayMs: 1,
+      fetchImpl: async (url, init) => {
+        assertCleanRequestHeadersAndPayload(url, init);
+        requests.push({ url, method: init.method, body: init.body });
+        if (url === UPLOAD_BASE) {
+          return jsonRes({}, 200, { 'x-goog-upload-url': 'https://example.invalid/transcribe' });
+        }
+        if (url === 'https://example.invalid/transcribe') {
+          return jsonRes({
+            file: { name: 'files/review1', uri: 'uri/review1', mimeType: 'audio/webm', state: 'ACTIVE' },
+          });
+        }
+        if (url === `${V1BETA_BASE}/interactions`) {
+          const body = JSON.parse(init.body);
+          assert.equal(body.model, TRANSCRIBE_MODEL);
+          assert.equal(body.generation_config.transcription_config.mode.type, 'verbatim');
+          assert.equal(body.generation_config.transcription_config.mode.diarization_mode, 'speaker');
+          return jsonRes(wrapSteps('النص الفعلي من التسجيل قابل للمراجعة.'));
+        }
+        if (url === `${V1BETA_BASE}/files/review1` && init.method === 'DELETE') {
+          return jsonRes({}, 200);
+        }
+        throw new Error(`Unexpected: ${init.method} ${url}`);
+      },
+    });
+
+    assert.equal(result.rawTranscript, 'النص الفعلي من التسجيل قابل للمراجعة.');
+    assert.equal(result.annotatedTranscript, result.rawTranscript);
+    assert.equal(result.fileName, 'review-first.webm');
+    assert.equal(
+      requests.some((request) => request.method === 'POST' && request.url === `${V1_BASE}/interactions`),
+      false,
+      'Transcription step must not run lesson analysis.'
+    );
+    assert.ok(requests.some((request) => request.method === 'DELETE' && request.url === `${V1BETA_BASE}/files/review1`));
+  });
+});
+
 describe('Background polling base matching, store:false omission, retries & abort', () => {
   it('polls v1 background interactions on v1 (NOT v1beta) and omits store:false when background:true', async () => {
     const polledUrls = [];
@@ -503,6 +564,45 @@ describe('Background polling base matching, store:false omission, retries & abor
 
     assert.deepEqual(polledUrls, [`${V1_BASE}/interactions/bg-v1-42`]);
     assert.equal(lesson.sourceType, 'pastedText');
+    assert.equal(lesson.segments.length, 1);
+    assert.equal(lesson.segments[0].originalText, 'Long lecture transcript text');
+    assert.equal(lesson.segments[0].startTime, '');
+    assert.equal(lesson.segments[0].endTime, '');
+  });
+
+  it('passes original timestamp annotations separately while analyzing the reviewed transcript text', async () => {
+    const timestampSource = '[00:10 - 00:18] ما وظيفة الغشاء؟';
+    const reviewedText = 'ما وظيفة الغشاء؟';
+    const lesson = await analyzeTranscriptText({
+      apiKey: MOCK_KEY,
+      text: reviewedText,
+      timestampSource,
+      fetchImpl: async (url, init) => {
+        assertCleanRequestHeadersAndPayload(url, init);
+        if (url === `${V1_BASE}/interactions`) {
+          const body = JSON.parse(init.body);
+          assert.ok(body.input[0].text.includes(timestampSource));
+          assert.ok(body.input[0].text.includes(reviewedText));
+          assert.ok(body.input[0].text.includes('النص المعتمد بعد مراجعة المستخدم'));
+          return jsonRes(wrapSteps(JSON.stringify(buildAnalysisObject({
+            segments: [{
+              id: 'reviewed-seg',
+              startTime: '99:99',
+              endTime: '99:99',
+              arabicText: reviewedText,
+              originalText: reviewedText,
+            }],
+            strategies: [],
+          }))));
+        }
+        throw new Error(`Unexpected: ${url}`);
+      },
+    });
+    assert.equal(lesson.rawTranscript, reviewedText);
+    assert.equal(lesson.segments.length, 1);
+    assert.equal(lesson.segments[0].originalText, reviewedText);
+    assert.equal(lesson.segments[0].startTime, '00:10');
+    assert.equal(lesson.segments[0].endTime, '00:18');
   });
 
   it('retries 503 and 429 rate_limit, does NOT retry 429 quota_exceeded or 401, handles HTTP 200 failed', async () => {

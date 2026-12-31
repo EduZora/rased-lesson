@@ -1,19 +1,19 @@
 /**
  * «راصد الحصة» — Media & Text Import + Analysis Pipeline View
  * Supports real audio/video drag-and-drop, `.webm` audio-vs-video probing,
- * pasted transcript text, CORS-safe Gemini analysis with AbortController cancel,
- * and an explicit zero-key demo analysis sandbox.
+ * pasted transcripts, YouTube source links, provider-neutral assistant handoff,
+ * and evidence-only local analysis when no external API key is available.
  */
 
-import {
-  computeLanguageBreakdown,
-  formatDuration,
-  normalizeLesson,
-} from '../models/schema.js';
+import { formatDuration, normalizeLesson } from '../models/schema.js';
+import { buildLocalTranscriptLesson } from '../services/localAnalysis.js';
+import { EXTERNAL_ASSISTANTS, buildExternalAnalysisPrompt, normalizeExternalAnalysis } from '../services/providerBridge.js';
+import { parseYouTubeUrl } from '../services/youtube.js';
 import {
   ANALYSIS_MODEL,
   TRANSCRIBE_MODEL,
   analyzeMedia,
+  transcribeMedia,
   analyzeTranscriptText,
 } from '../services/geminiClient.js';
 import {
@@ -26,339 +26,35 @@ import { escapeHtml, icon } from '../utils/dom.js';
 
 let activeSession = null;
 
+/** Waits briefly during local analysis and remains cancellable on view unmount. */
+function abortableSleep(ms, signal) {
+  if (signal?.aborted) {
+    const error = new Error('تم إلغاء التحليل الأولي.');
+    error.name = 'AbortError';
+    return Promise.reject(error);
+  }
+
+  return new Promise((resolve, reject) => {
+    const onAbort = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', onAbort);
+      const error = new Error('تم إلغاء التحليل الأولي.');
+      error.name = 'AbortError';
+      reject(error);
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, Math.max(0, Number(ms) || 0));
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
 function createUniqueId(prefix = 'lesson') {
   if (typeof globalThis.crypto?.randomUUID === 'function') {
     return `${prefix}-${globalThis.crypto.randomUUID()}`;
   }
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
-}
-
-function detectTextLanguage(text) {
-  const sample = String(text || '');
-  const arCount = (sample.match(/[\u0600-\u06FF]/g) || []).length;
-  const enCount = (sample.match(/[A-Za-z]/g) || []).length;
-  if (arCount === 0 && enCount > 0) return 'en';
-  if (enCount === 0) return 'ar';
-  const ratio = arCount / Math.max(1, arCount + enCount);
-  if (ratio > 0.78) return 'ar';
-  if (ratio < 0.22) return 'en';
-  return 'mixed';
-}
-
-function abortableSleep(ms, signal) {
-  return new Promise((resolve, reject) => {
-    if (signal?.aborted) {
-      reject(new DOMException('Aborted', 'AbortError'));
-      return;
-    }
-    const timer = setTimeout(() => {
-      if (signal) signal.removeEventListener('abort', onAbort);
-      resolve();
-    }, ms);
-    const onAbort = () => {
-      clearTimeout(timer);
-      reject(new DOMException('Aborted', 'AbortError'));
-    };
-    if (signal) signal.addEventListener('abort', onAbort, { once: true });
-  });
-}
-
-function extractDemoEnglishTerms(text) {
-  const stopWords = new Set([
-    'that', 'this', 'with', 'from', 'they', 'them', 'then', 'when', 'what',
-    'where', 'which', 'their', 'there', 'about', 'into', 'your', 'will',
-    'have', 'been', 'were', 'also', 'more', 'some', 'such', 'only', 'just',
-    'like', 'very', 'than', 'each', 'many', 'most', 'make', 'made', 'well',
-    'today', 'lesson', 'class', 'students', 'teacher', 'please', 'should',
-    'would', 'could', 'after', 'before', 'using', 'because',
-  ]);
-  const words = String(text || '').match(/[A-Za-z]{4,}/g) || [];
-  const seen = new Set();
-  const picked = [];
-  for (const w of words) {
-    const key = w.toLowerCase();
-    if (stopWords.has(key) || seen.has(key)) continue;
-    seen.add(key);
-    picked.push(w);
-    if (picked.length >= 4) break;
-  }
-  return picked;
-}
-
-function buildDemoArabicTranslation(chunk) {
-  const glossary = [
-    ['welcome to today\'s lesson', 'أهلًا بكم في درس اليوم'],
-    ['good morning everyone', 'صباح الخير جميعًا'],
-    ['photosynthesis', 'التمثيل الضوئي'],
-    ['chloroplast', 'البلاستيدة الخضراء'],
-    ['chlorophyll', 'الكلوروفيل'],
-    ['voltage', 'الجهد الكهربائي'],
-    ['current', 'شدة التيار'],
-    ['resistance', 'المقاومة الكهربائية'],
-    ['circuit', 'الدائرة الكهربائية'],
-    ['energy', 'الطاقة'],
-    ['glucose', 'الجلوكوز'],
-    ['oxygen', 'الأكسجين'],
-    ['carbon dioxide', 'ثاني أكسيد الكربون'],
-    ['water', 'الماء'],
-    ['light', 'الضوء'],
-    ['plant', 'النبات'],
-    ['cell', 'الخلية'],
-    ['student', 'الطالب'],
-    ['students', 'الطلاب'],
-    ['teacher', 'المعلم'],
-    ['homework', 'الواجب المنزلي'],
-    ['question', 'سؤال'],
-    ['discuss', 'ناقش'],
-    ['think', 'فكّر'],
-    ['group', 'مجموعة'],
-    ['example', 'مثال'],
-  ];
-
-  const foundTerms = [];
-  const lower = String(chunk || '').toLowerCase();
-  for (const [en, ar] of glossary) {
-    if (lower.includes(en) && !foundTerms.some((t) => t.ar === ar)) {
-      foundTerms.push({ en, ar });
-    }
-  }
-
-  const keyTokens = foundTerms.length > 0
-    ? foundTerms.slice(0, 4).map((t) => `${t.ar} (${t.en})`).join('، ')
-    : extractDemoEnglishTerms(chunk).join('، ');
-
-  if (keyTokens) {
-    return `[ترجمة تجريبية] يتناول هذا المقطع شرح الأفكار الأساسية المرتبطة بـ: ${keyTokens}. أضف مفتاح Gemini API في الإعدادات للحصول على ترجمة عربية دقيقة وكاملة للنص الأصلي المعروض أدناه.`;
-  }
-  return '[ترجمة تجريبية] مقطع تعليمي باللغة الإنجليزية — فعّل مفتاح Gemini API في الإعدادات للحصول على الترجمة العربية الفصحى الكاملة مع إبقاء النص الأصلي أدناه.';
-}
-
-function buildDemoLesson({
-  titleHint,
-  subjectHint,
-  mode,
-  tab,
-  pastedText,
-  selectedMedia,
-  translateToArabic = true,
-}) {
-  const nowIso = new Date().toISOString();
-  const isText = tab === 'text';
-  const isVideo = !isText && Boolean(selectedMedia?.isVideo);
-  const sourceType = isText
-    ? 'pastedText'
-    : selectedMedia?.sourceType === 'recording'
-      ? 'recording'
-      : isVideo
-        ? 'videoFile'
-        : 'audioFile';
-
-  const durationSeconds = isText
-    ? Math.max(120, Math.round((String(pastedText || '').split(/\s+/).filter(Boolean).length / 130) * 60))
-    : Math.max(180, selectedMedia?.durationSeconds || 540);
-
-  const cleanText = String(pastedText || '').trim();
-  const rawTitle = String(titleHint || '').trim();
-  const rawSubject = String(subjectHint || '').trim();
-
-  const resolvedSubject = rawSubject || (isVideo ? 'العلوم' : 'الفيزياء والعلوم');
-  const resolvedTitle =
-    rawTitle ||
-    (isText && cleanText
-      ? `تحليل نص: ${cleanText.split(/\s+/).slice(0, 6).join(' ')}`
-      : selectedMedia?.fileName
-        ? selectedMedia.fileName.replace(/\.[^.]+$/, '')
-        : 'حصة تجريبية — قانون أوم واستراتيجيات التعلّم النشط');
-
-  let segments;
-  if (isText && cleanText) {
-    const paragraphs = cleanText
-      .split(/\n+/)
-      .map((line) => line.trim())
-      .filter(Boolean);
-    const chunks = paragraphs.length > 0 ? paragraphs.slice(0, 8) : [cleanText];
-    const segStep = Math.max(30, Math.floor(durationSeconds / chunks.length));
-    segments = chunks.map((chunk, idx) => {
-      const lang = detectTextLanguage(chunk);
-      const shouldTranslatePreview =
-        translateToArabic !== false && (lang === 'en' || lang === 'mixed');
-      const arabicPreview = shouldTranslatePreview
-        ? buildDemoArabicTranslation(chunk)
-        : chunk;
-      return {
-        id: `demo-seg-${idx + 1}`,
-        startTime: formatDuration(idx * segStep),
-        endTime: formatDuration(Math.min(durationSeconds, (idx + 1) * segStep)),
-        speaker: idx % 3 === 1 ? 'طالب' : 'المعلم',
-        sectionTitle:
-          idx === 0
-            ? 'التمهيد وبداية النص'
-            : idx === chunks.length - 1
-              ? 'الخاتمة والتقويم'
-              : `المحور ${idx + 1}`,
-        detectedLanguage: lang,
-        arabicText: arabicPreview,
-        originalText: chunk,
-        hasOriginalDifference: shouldTranslatePreview && arabicPreview !== chunk,
-      };
-    });
-  } else {
-    segments = [
-      {
-        id: 'demo-seg-1',
-        startTime: '00:00',
-        endTime: '02:30',
-        speaker: 'المعلم',
-        sectionTitle: 'التهيئة وإثارة الدافعية',
-        detectedLanguage: 'mixed',
-        arabicText:
-          'أهلًا بكم في درس اليوم. قبل أن نكتب القانون على السبورة، تخيّلوا مصباحًا كهربائيًا متصلًا ببطارية: ماذا سيحدث لإضاءته إذا أضفنا مقاومة أكبر في الدائرة؟ فكّروا فرديًا لدقيقة ثم ناقشوا زميلكم المجاور.',
-        originalText:
-          "Welcome to today's lesson. Before we write the law on the board, imagine a light bulb connected to a battery: what happens to its brightness if we add a larger resistor to the circuit? Think individually for a minute then discuss with your neighbor.",
-        hasOriginalDifference: true,
-      },
-      {
-        id: 'demo-seg-2',
-        startTime: '02:30',
-        endTime: '05:45',
-        speaker: 'المعلم',
-        sectionTitle: 'شرح قانون أوم (Ohm’s Law)',
-        detectedLanguage: 'mixed',
-        arabicText:
-          'ممتاز! العلاقة بين الجهد الكهربائي (Voltage) وشدة التيار (Current) والمقاومة (Resistance) تُعرَف بقانون أوم: V = I × R. عندما تثبت المقاومة فإن زيادة الجهد تزيد التيار طرديًا.',
-        originalText:
-          "Excellent! The relationship between voltage, current, and resistance is known as Ohm's Law: V = I * R. When resistance stays constant, increasing voltage increases current proportionally.",
-        hasOriginalDifference: true,
-      },
-      {
-        id: 'demo-seg-3',
-        startTime: '05:45',
-        endTime: formatDuration(durationSeconds),
-        speaker: 'المعلم',
-        sectionTitle: 'التطبيق والغلق بتذكرة خروج',
-        detectedLanguage: 'ar',
-        arabicText:
-          'الآن في مجموعات ثنائية احسبوا شدة التيار في دائرة جهدها 12 فولت ومقاومتها 4 أوم. وفي الختام اكتبوا على تذكرة الخروج مثالًا واحدًا لتطبيق قانون أوم في حياتكم اليومية.',
-        originalText:
-          'الآن في مجموعات ثنائية احسبوا شدة التيار في دائرة جهدها 12 فولت ومقاومتها 4 أوم. وفي الختام اكتبوا على تذكرة الخروج مثالًا واحدًا لتطبيق قانون أوم في حياتكم اليومية.',
-        hasOriginalDifference: false,
-      },
-    ];
-  }
-
-  const detectedLang = isText && cleanText ? detectTextLanguage(cleanText) : 'mixed';
-  const breakdown = computeLanguageBreakdown(segments);
-  const firstEvidence = segments[0]?.arabicText?.slice(0, 120) || '';
-  const lastEvidence = segments[segments.length - 1]?.arabicText?.slice(0, 120) || firstEvidence;
-
-  const extractedEnglishTerms =
-    isText && cleanText && (detectedLang === 'en' || detectedLang === 'mixed')
-      ? extractDemoEnglishTerms(cleanText).map((word) => ({
-          term: word,
-          arabicMeaning: `مصطلح من النص (${word})`,
-          definition: 'مستخرج تلقائيًا في الوضع التجريبي؛ أضف مفتاح Gemini API للحصول على التعريف والترجمة الدقيقة.',
-        }))
-      : [];
-
-  const demoKeyTerms =
-    extractedEnglishTerms.length > 0
-      ? extractedEnglishTerms
-      : [
-          {
-            term: 'Voltage',
-            arabicMeaning: 'الجهد الكهربائي',
-            definition: 'فرق الطاقة الكهربائية لكل وحدة شحنة بين نقطتين في الدائرة.',
-          },
-          {
-            term: 'Current',
-            arabicMeaning: 'شدة التيار',
-            definition: 'معدل تدفق الشحنات الكهربائية خلال موصل في الثانية الواحدة.',
-          },
-          {
-            term: 'Resistance',
-            arabicMeaning: 'المقاومة الكهربائية',
-            definition: 'ممانعة الموصل لمرور التيار الكهربائي وتُقاس بوحدة الأوم.',
-          },
-        ];
-
-  return normalizeLesson({
-    id: createUniqueId('demo'),
-    title: resolvedTitle,
-    createdAt: nowIso,
-    updatedAt: nowIso,
-    durationSeconds,
-    sourceType,
-    mediaId: null,
-    mediaMimeType: selectedMedia?.mimeType || null,
-    mediaFileName: selectedMedia?.fileName || null,
-    mediaFileSize: selectedMedia?.blob?.size ?? null,
-    transcriptionMode: mode,
-    detectedLanguage: detectedLang,
-    languageBreakdown: breakdown,
-    tags: ['تحليل تجريبي', resolvedSubject],
-    supervisorNotes: '',
-    checkedHomework: [],
-    checkedObjectives: [],
-    classification: {
-      subject: resolvedSubject,
-      grade: 'الصف التاسع',
-      topic: resolvedTitle,
-      detectedLanguage: detectedLang,
-      objectives: [
-        'استيعاب المفاهيم الأساسية الواردة في الدرس وربطها بأمثلة حياتية.',
-        'توظيف التعلّم التعاوني لحل مسألة تطبيقية بخطوات واضحة.',
-        'التحقق من الفهم الفردي عبر سؤال غلق وتذكرة خروج.',
-      ],
-      overallRating: 4.5,
-      evaluationSummary:
-        'تقرير تجريبي (تم إنشاؤه محليًا دون استدعاء Gemini API) يوضح بنية التحليل الكاملة لموقع «راصد الحصة» بما في ذلك الملخص والمصطلحات واستراتيجيات التعلّم النشط.',
-      strengths: [
-        'تهيئة تفاعلية تربط المعرفة السابقة بموقف حياتي واقعي.',
-        'تنظيم المفاهيم الأساسية وتدعيمها بمصطلحات واضحة.',
-      ],
-      improvements: [
-        'إدراج مفتاح Gemini API في صفحة الإعدادات للحصول على تحليل حقيقي متعمّق للنص أو التسجيل الفعلي.',
-      ],
-    },
-    summary: {
-      executiveSummary: isText && cleanText
-        ? `تم إنشاء هذا الملخص في الوضع التجريبي اعتمادًا على النص المدخل الذي يضم نحو ${cleanText.split(/\s+/).filter(Boolean).length} كلمة. للحصول على تحليل ذكي كامل للفقرات والمصطلحات، أضف مفتاح Gemini API في الإعدادات.`
-        : 'تناولت الحصة التجريبية شرح قانون أوم والعلاقة بين الجهد والتيار والمقاومة، مع تفعيل النقاش الثنائي والتطبيق الحسابي المباشر وبطاقة خروج تقويمية.',
-      keyPoints: [
-        'بدأ الدرس بسؤال تمهيدي يحفّز التفكير الفردي والمناقشة مع الزميل.',
-        'رُبطت المفاهيم النظرية بمعادلة تطبيقية وتدريب جماعي سريع.',
-        'اختُتم الدرس بتذكرة خروج لرصد استيعاب الطلبة الفردي.',
-      ],
-      keyTerms: demoKeyTerms,
-      questionsAsked: [
-        'ماذا سيحدث لإضاءة المصباح إذا أضفنا مقاومة أكبر في الدائرة؟',
-        'كم تبلغ شدة التيار في دائرة جهدها 12 فولت ومقاومتها 4 أوم؟',
-      ],
-      homeworkAndActions: [
-        'حل مسألتين تطبيقيتين على قانون أوم في دفتر التدريبات.',
-        'تدوين مثال من المنزل يوضح العلاقة بين الجهد والمقاومة.',
-      ],
-    },
-    segments,
-    strategies: [
-      {
-        name: 'فكّر-زاوج-شارك',
-        category: 'التعلّم التعاوني',
-        description: 'إتاحة وقت للتفكير الفردي ومناقشة الفكرة مع الزميل قبل المشاركة الصفية.',
-        evidenceQuote: firstEvidence,
-        timestamp: segments[0]?.startTime || '00:00',
-        confidence: 'high',
-      },
-      {
-        name: 'تذكرة الخروج',
-        category: 'التقويم التكويني',
-        description: 'قياس الفهم الفردي في ختام الحصة عبر سؤال أو مثال تطبيقي مختصر.',
-        evidenceQuote: lastEvidence,
-        timestamp: segments[segments.length - 1]?.startTime || '00:00',
-        confidence: 'medium',
-      },
-    ],
-  });
 }
 
 export function unmountImportView() {
@@ -394,12 +90,16 @@ export function renderImportView(container, app) {
 
   const session = {
     mounted: true,
-    tab: 'file', // 'file' | 'text'
+    tab: 'file', // 'file' | 'text' | 'youtube'
+    youtubeUrl: '',
+    youtubeVideoId: '',
     mode: settings.transcriptionMode === 'verbatim' ? 'verbatim' : 'smart',
     translateToArabic: settings.translateToArabic !== false,
     titleHint: '',
     subjectHint: '',
     pastedText: '',
+    annotatedTranscript: '',
+    transcriptionNeedsReview: false,
     selectedMedia: null, // { blob, fileName, mimeType, durationSeconds, isVideo, sourceType }
     previewUrl: '',
     isAnalyzing: false,
@@ -434,6 +134,7 @@ export function renderImportView(container, app) {
       if (pending.subjectHint) session.subjectHint = pending.subjectHint;
       if (pending.draftCaption && !session.pastedText) {
         session.pastedText = pending.draftCaption;
+        session.tab = 'text';
       }
     }
   }
@@ -443,9 +144,9 @@ export function renderImportView(container, app) {
       <div class="hero-banner">
         <div class="hero-content">
           <div class="hero-eyebrow">${icon('upload', 15)}<span>استيراد الوسائط والتحليل الذكي</span></div>
-          <h1 class="hero-title">ارفع صوتًا أو فيديو أو الصق نص الحصة</h1>
+          <h1 class="hero-title">ارفع ملفًا أو أضف رابط YouTube أو الصق نص الحصة</h1>
           <p class="hero-subtitle">
-            تحليل تربوي شامل باللغة العربية عبر واجهة Gemini الآمنة للمتصفح مع دعم كامل للغة الإنجليزية والخلط اللغوي.
+            ارفع ملف الحصة أو استخدم رابط فيديو، ثم اختر محرك التحليل. ويمكنك إنشاء تحليل أولي مجاني من التفريغ الفعلي دون أن يخترع التطبيق محتوى غير موجود.
           </p>
         </div>
         <div class="hero-actions">
@@ -488,6 +189,19 @@ export function renderImportView(container, app) {
               ${icon('file-text', 16)}
               <span>لصق نص جاهز</span>
             </button>
+            <button
+              type="button"
+              role="tab"
+              id="import-tab-youtube"
+              data-testid="import-tab-youtube"
+              class="segmented-btn ${session.tab === 'youtube' ? 'is-active' : ''}"
+              aria-selected="${session.tab === 'youtube' ? 'true' : 'false'}"
+              aria-controls="import-panel-youtube"
+              style="flex:1;"
+            >
+              ${icon('youtube', 16)}
+              <span>YouTube</span>
+            </button>
           </div>
 
           <!-- File Panel -->
@@ -517,6 +231,37 @@ export function renderImportView(container, app) {
             <div id="import-file-preview"></div>
           </div>
 
+          <!-- YouTube URL Panel -->
+          <div id="import-panel-youtube" role="tabpanel" aria-labelledby="import-tab-youtube" class="stack ${session.tab === 'youtube' ? '' : 'hidden'}">
+            <div class="field">
+              <label class="field-label" for="import-youtube-url">رابط فيديو الحصة على YouTube</label>
+              <input
+                id="import-youtube-url"
+                data-testid="import-youtube-url"
+                class="input"
+                type="url"
+                dir="ltr"
+                inputmode="url"
+                autocomplete="url"
+                placeholder="https://www.youtube.com/watch?v=..."
+                value="${escapeHtml(session.youtubeUrl)}"
+              />
+              <span class="field-hint">يدعم روابط المشاهدة والروابط المختصرة و Shorts و Live.</span>
+            </div>
+            <div class="row-wrap">
+              <button type="button" class="btn btn-primary" id="import-youtube-preview">
+                ${icon('play-circle', 16)}
+                <span>معاينة الفيديو</span>
+              </button>
+              <a class="btn btn-outline hidden" id="import-youtube-open" target="_blank" rel="noopener noreferrer">فتح الفيديو على YouTube</a>
+            </div>
+            <div id="import-youtube-player" class="stack-sm"></div>
+            <div class="alert-banner alert-info">
+              ${icon('info', 18)}
+              <span>الرابط يعرض الفيديو ويحفظ مصدره في التقرير. لا نستخرج صوت أو ترجمة YouTube تلقائيًا في هذه النسخة؛ الصق التفريغ من الفيديو في تبويب «لصق نص جاهز» ثم اختر التحليل المجاني أو أحد المساعدات. لا نستخدم طرق سحب غير موثقة لمحتوى YouTube.</span>
+            </div>
+          </div>
+
           <!-- Text Panel -->
           <div id="import-panel-text" role="tabpanel" aria-labelledby="import-tab-text" class="stack ${session.tab === 'text' ? '' : 'hidden'}">
             <div class="field">
@@ -531,8 +276,54 @@ export function renderImportView(container, app) {
                 style="min-height: 220px;"
                 placeholder="الصق هنا نص الحصة باللغة العربية أو الإنجليزية أو كليهما معًا..."
               >${escapeHtml(session.pastedText)}</textarea>
-              <span class="field-hint">سيتم تقسيم النص زمنيًا، وترجمة المقاطع الإنجليزية إن فعّلت الترجمة، واستخراج الملخص والاستراتيجيات.</span>
+              ${session.transcriptionNeedsReview ? `
+                <div class="alert-banner alert-warning" role="note">
+                  ${icon('alert-triangle', 17)}
+                  <span>اكتمل تفريغ الملف الصوتي، لكن النص قد يحتوي أخطاء في الكلمات والمصطلحات. صحّحه هنا؛ بعد ذلك اضغط «تحليل النص بعد المراجعة». لن يبدأ التحليل التربوي قبل اعتماد النص، وسيظل ملف الصوت الأصلي محفوظًا مع التقرير.</span>
+                </div>
+              ` : ''}
+              ${session.selectedMedia?.sourceType === 'recording' && session.pastedText ? `
+                <div class="alert-banner alert-warning" role="note">
+                  ${icon('alert-triangle', 17)}
+                  <span>هذا تفريغ أولي التقطه المتصفح أثناء التسجيل، وقد يخطئ في الكلمات أو المصطلحات. راجعه وصححه هنا قبل التحليل؛ ملف الصوت الأصلي محفوظ وسيظل مرتبطًا بالتقرير.</span>
+                </div>
+              ` : ''}
+              <span class="field-hint">يُستخدم النص كما أدخلته؛ ويمكن للتحليل الأولي المجاني استخراج عبارات وأسئلة حرفية دون افتراض توقيتات أو نتائج غير موجودة.</span>
             </div>
+
+            <section class="card card-muted stack-sm" aria-label="التحليل عبر مساعد خارجي">
+              <div class="stack-sm">
+                <h3 class="card-title">حلّل مجانًا عبر ChatGPT أو Gemini أو Claude</h3>
+                <p class="field-hint">انسخ تعليمات التحليل الموحدة وافتح المساعد الذي تستخدمه. بعد أن يعيد JSON، الصقه هنا؛ وسيحوّل راصد الحصة النتيجة إلى بنيته الموحدة ويتحقق من أرقام البوصلة واقتباسات الدليل.</p>
+                <p class="field-hint" style="color:var(--warning-ink);">تنبيه خصوصية: عند استخدام المساعد الخارجي سيُشارك نص الحصة معه مباشرةً من حسابك؛ احذف أسماء الطلبة وأي بيانات شخصية أو سرية قبل الإرسال.</p>
+              </div>
+              <div class="field">
+                <label class="field-label" for="external-assistant-provider">اختر المساعد</label>
+                <select id="external-assistant-provider" class="select">
+                  <option value="chatgpt">ChatGPT</option>
+                  <option value="gemini">Gemini</option>
+                  <option value="claude">Claude</option>
+                </select>
+              </div>
+              <div class="row-wrap">
+                <button type="button" class="btn btn-secondary" id="external-assistant-open">
+                  ${icon('external-link', 16)}
+                  <span>نسخ الطلب وفتح المساعد</span>
+                </button>
+              </div>
+              <textarea id="external-assistant-prompt" class="textarea hidden" readonly rows="8" aria-label="تعليمات التحليل الجاهزة للنسخ"></textarea>
+              <div class="field">
+                <label class="field-label" for="external-assistant-response">الصق نتيجة المساعد (JSON)</label>
+                <textarea id="external-assistant-response" class="textarea" rows="7" dir="auto" placeholder="الصق هنا كائن JSON الذي أعاده ChatGPT أو Gemini أو Claude..."></textarea>
+              </div>
+              <div class="row-wrap">
+                <button type="button" class="btn btn-primary" id="external-assistant-import">
+                  ${icon('check-circle', 16)}
+                  <span>اعتماد النتيجة في راصد الحصة</span>
+                </button>
+              </div>
+              <div id="external-assistant-status" class="field-hint" role="status" aria-live="polite"></div>
+            </section>
           </div>
 
           <!-- Progress Card -->
@@ -576,7 +367,7 @@ export function renderImportView(container, app) {
               id="import-analyze-btn"
             >
               ${icon('sparkles', 18)}
-              <span>تحليل الحصة الآن</span>
+              <span>تحليل النص / تفريغ الصوت</span>
             </button>
 
             <button
@@ -586,7 +377,7 @@ export function renderImportView(container, app) {
               id="import-demo-btn"
             >
               ${icon('play', 17)}
-              <span>تشغيل تحليل تجريبي (بدون مفتاح)</span>
+              <span>تحليل أولي مجاني من التفريغ</span>
             </button>
           </div>
         </section>
@@ -669,10 +460,10 @@ export function renderImportView(container, app) {
             <div class="alert-banner alert-warning" style="padding:0.85rem;">
               ${icon('key', 18)}
               <div class="stack-sm" style="gap:4px;">
-                <strong style="font-size:0.85rem;">لم يُحفظ مفتاح Gemini API بعد</strong>
+                <strong style="font-size:0.85rem;">لا يلزم مفتاح لبدء التحليل من التفريغ</strong>
                 <span style="font-size:0.8rem;">
-                  يمكنك تجربة زر «تشغيل تحليل تجريبي» الآن أو
-                  <button type="button" class="btn-ghost" data-action="go-settings" style="border:0; padding:0; text-decoration:underline; color:var(--warning-ink); font-weight:700;">إضافة المفتاح من الإعدادات</button>.
+                  استخدم التحليل المحلي الأولي أو لوحة ChatGPT / Gemini / Claude. المفتاح مطلوب فقط للتحليل المباشر عبر Gemini API؛ ويمكنك
+                  <button type="button" class="btn-ghost" data-action="go-settings" style="border:0; padding:0; text-decoration:underline; color:var(--warning-ink); font-weight:700;">إضافته من الإعدادات</button>.
                 </span>
               </div>
             </div>
@@ -685,8 +476,14 @@ export function renderImportView(container, app) {
   const errorSlot = container.querySelector('#import-error-slot');
   const tabFileBtn = container.querySelector('#import-tab-file');
   const tabTextBtn = container.querySelector('#import-tab-text');
+  const tabYouTubeBtn = container.querySelector('#import-tab-youtube');
   const panelFile = container.querySelector('#import-panel-file');
   const panelText = container.querySelector('#import-panel-text');
+  const panelYouTube = container.querySelector('#import-panel-youtube');
+  const youtubeInput = container.querySelector('#import-youtube-url');
+  const youtubePreviewBtn = container.querySelector('#import-youtube-preview');
+  const youtubePlayer = container.querySelector('#import-youtube-player');
+  const youtubeOpenLink = container.querySelector('#import-youtube-open');
   const dropzone = container.querySelector('#import-dropzone');
   const fileInput = container.querySelector('#import-file-input');
   const filePreview = container.querySelector('#import-file-preview');
@@ -707,6 +504,12 @@ export function renderImportView(container, app) {
   const cancelBtn = container.querySelector('#import-cancel-btn');
   const analyzeBtn = container.querySelector('#import-analyze-btn');
   const demoBtn = container.querySelector('#import-demo-btn');
+  const externalProvider = container.querySelector('#external-assistant-provider');
+  const externalOpenBtn = container.querySelector('#external-assistant-open');
+  const externalPrompt = container.querySelector('#external-assistant-prompt');
+  const externalResponse = container.querySelector('#external-assistant-response');
+  const externalImportBtn = container.querySelector('#external-assistant-import');
+  const externalStatus = container.querySelector('#external-assistant-status');
 
   function revokePreviewUrl() {
     if (session.previewUrl) {
@@ -778,7 +581,19 @@ export function renderImportView(container, app) {
   function updatePipelinePreview() {
     if (!pipelineCard) return;
     const isText = session.tab === 'text';
-    const isVideo = !isText && Boolean(session.selectedMedia?.isVideo);
+    const isVideo = session.tab === 'file' && Boolean(session.selectedMedia?.isVideo);
+    const isYouTube = session.tab === 'youtube';
+
+    if (isYouTube) {
+      if (modeField) modeField.classList.add('hidden');
+      if (videoModeNote) videoModeNote.classList.add('hidden');
+      pipelineCard.innerHTML = `
+        <span class="field-label">مسار رابط YouTube</span>
+        <div class="row-wrap"><span class="badge badge-info">1. معاينة الرابط</span><span class="text-subtle">←</span><span class="badge badge-lang-ar">2. إدخال التفريغ</span></div>
+        <span class="field-hint">الصق نص الترجمة أو التفريغ في تبويب النص، ثم حلّله محليًا أو عبر ChatGPT أو Gemini أو Claude.</span>
+      `;
+      return;
+    }
 
     // Toggle smart/verbatim mode selector visibility accurately
     if (modeField) modeField.classList.toggle('hidden', isVideo || isText);
@@ -808,14 +623,16 @@ export function renderImportView(container, app) {
       `;
     } else {
       pipelineCard.innerHTML = `
-        <span class="field-label">مسار معالجة الصوت (مرحلتان)</span>
+        <span class="field-label">مسار معالجة الصوت (مع مراجعة قبل التحليل)</span>
         <div class="row-wrap" style="gap:6px;">
           <span class="badge badge-lang-en">1. ${escapeHtml(TRANSCRIBE_MODEL)}</span>
           <span class="text-subtle">←</span>
-          <span class="badge badge-lang-ar">2. ${escapeHtml(ANALYSIS_MODEL)}</span>
+          <span class="badge badge-info">2. مراجعة وتصحيح النص</span>
+          <span class="text-subtle">←</span>
+          <span class="badge badge-lang-ar">3. ${escapeHtml(ANALYSIS_MODEL)}</span>
         </div>
         <span class="field-hint">
-          المرحلة الأولى للتفريغ الصوتي الدقيق (<span class="ltr">v1beta</span>)، والمرحلة الثانية للتحليل التربوي والملخص والاستراتيجيات (<span class="ltr">v1</span>).
+          لا يصدر التقرير مباشرة بعد التفريغ: راجع الكلمات التي التقطها النموذج وصححها أولًا، ثم ابدأ التحليل من النص المعتمد. يُحذف الملف المؤقت بعد التفريغ ويظل الأصل محفوظًا محليًا.
         </span>
       `;
     }
@@ -876,18 +693,25 @@ export function renderImportView(container, app) {
   }
 
   function setTab(nextTab) {
-    session.tab = nextTab === 'text' ? 'text' : 'file';
+    session.tab = ['file', 'text', 'youtube'].includes(nextTab) ? nextTab : 'file';
     const isFile = session.tab === 'file';
+    const isText = session.tab === 'text';
+    const isYouTube = session.tab === 'youtube';
     tabFileBtn?.classList.toggle('is-active', isFile);
     tabFileBtn?.setAttribute('aria-selected', isFile ? 'true' : 'false');
     tabFileBtn?.setAttribute('tabindex', isFile ? '0' : '-1');
-    tabTextBtn?.classList.toggle('is-active', !isFile);
-    tabTextBtn?.setAttribute('aria-selected', !isFile ? 'true' : 'false');
-    tabTextBtn?.setAttribute('tabindex', !isFile ? '0' : '-1');
+    tabTextBtn?.classList.toggle('is-active', isText);
+    tabTextBtn?.setAttribute('aria-selected', isText ? 'true' : 'false');
+    tabTextBtn?.setAttribute('tabindex', isText ? '0' : '-1');
+    tabYouTubeBtn?.classList.toggle('is-active', isYouTube);
+    tabYouTubeBtn?.setAttribute('aria-selected', isYouTube ? 'true' : 'false');
+    tabYouTubeBtn?.setAttribute('tabindex', isYouTube ? '0' : '-1');
     panelFile?.classList.toggle('hidden', !isFile);
-    panelText?.classList.toggle('hidden', isFile);
+    panelText?.classList.toggle('hidden', !isText);
+    panelYouTube?.classList.toggle('hidden', !isYouTube);
     renderError('');
     updatePipelinePreview();
+    updateAnalyzeButtonLabel();
   }
 
   function setMode(nextMode) {
@@ -899,12 +723,30 @@ export function renderImportView(container, app) {
     modeVerbatimBtn?.setAttribute('aria-pressed', !isSmart ? 'true' : 'false');
   }
 
+  function updateAnalyzeButtonLabel() {
+    if (!analyzeBtn) return;
+    const label = analyzeBtn.querySelector('span');
+    if (!label) return;
+    if (session.tab === 'file' && session.selectedMedia?.blob && !session.selectedMedia.isVideo) {
+      label.textContent = 'تفريغ الصوت لمراجعته';
+    } else if (session.tab === 'text' && session.selectedMedia?.blob && session.transcriptionNeedsReview) {
+      label.textContent = 'تحليل النص بعد المراجعة';
+    } else if (session.tab === 'text') {
+      label.textContent = 'تحليل النص الآن';
+    } else if (session.tab === 'file' && session.selectedMedia?.isVideo) {
+      label.textContent = 'تحليل الفيديو الآن';
+    } else {
+      label.textContent = 'تحليل الحصة الآن';
+    }
+  }
+
   function setAnalyzing(active, label = '', ratio = 0) {
     session.isAnalyzing = active;
     if (progressCard) progressCard.classList.toggle('hidden', !active);
     if (analyzeBtn) analyzeBtn.disabled = active;
     if (demoBtn) demoBtn.disabled = active;
     if (cancelBtn) cancelBtn.disabled = !active;
+    updateAnalyzeButtonLabel();
     if (active) {
       updateProgress(label || 'جارٍ التجهيز…', ratio);
     }
@@ -921,6 +763,11 @@ export function renderImportView(container, app) {
 
   async function handleSelectedFile(file) {
     if (!file) return;
+    session.youtubeUrl = '';
+    session.youtubeVideoId = '';
+    if (youtubeInput) youtubeInput.value = '';
+    if (youtubePlayer) youtubePlayer.innerHTML = '';
+    youtubeOpenLink?.classList.add('hidden');
     renderError('');
     const check = validateMediaFile(file);
     if (!check.ok) {
@@ -954,6 +801,7 @@ export function renderImportView(container, app) {
       sourceType: meta.isVideo ? 'videoFile' : 'audioFile',
     };
     renderFilePreview();
+    updateAnalyzeButtonLabel();
   }
 
   async function persistLessonWithOptionalMedia(lesson, media) {
@@ -996,6 +844,11 @@ export function renderImportView(container, app) {
     if (textArea) session.pastedText = textArea.value;
     if (titleInput) session.titleHint = titleInput.value;
     if (subjectInput) session.subjectHint = subjectInput.value;
+    if (youtubeInput && session.tab === 'youtube') {
+      const parsed = parseYouTubeUrl(youtubeInput.value);
+      session.youtubeUrl = parsed?.canonicalUrl || '';
+      session.youtubeVideoId = parsed?.videoId || '';
+    }
   }
 
   async function runRealAnalysis() {
@@ -1003,12 +856,17 @@ export function renderImportView(container, app) {
     syncFormInputs();
     renderError('');
 
+    if (session.tab === 'youtube') {
+      renderError('رابط YouTube لا يرفع الصوت تلقائيًا إلى محرك التحليل. افتح تبويب «لصق نص جاهز»، والصق تفريغ الفيديو أولًا؛ سيظل الرابط محفوظًا كمصدر للحصة.');
+      return;
+    }
+
     const currentSettings = app.getState().settings || {};
     const apiKey = String(currentSettings.apiKey || '').trim();
     if (!apiKey) {
       renderError(
-        'لا يوجد مفتاح Gemini API محفوظ. أدخل مفتاحك في صفحة الإعدادات أو جرّب «تشغيل تحليل تجريبي (بدون مفتاح)».',
-        { needsKey: true }
+        'التحليل المباشر عبر Gemini يحتاج مفتاح API. يمكنك بدلًا من ذلك استخدام التحليل المحلي من التفريغ، أو نسخ الطلب إلى ChatGPT أو Gemini أو Claude من لوحة المساعد الخارجي.',
+        { needsKey: false }
       );
       return;
     }
@@ -1028,14 +886,45 @@ export function renderImportView(container, app) {
 
     const controller = new AbortController();
     session.abortController = controller;
-    setAnalyzing(true, 'جارٍ الاتصال بـ Gemini…', 0.08);
+    setAnalyzing(true, 'جارٍ إرسال المصدر إلى محرك Gemini…', 0.08);
 
     try {
       let lesson;
+      if (!isText && session.selectedMedia?.blob && !session.selectedMedia.isVideo) {
+        const media = session.selectedMedia;
+        const transcription = await transcribeMedia({
+          apiKey,
+          blob: media.blob,
+          fileName: media.fileName,
+          mimeType: media.mimeType,
+          durationSeconds: media.durationSeconds,
+          mode: session.mode,
+          customVocabulary: currentSettings.customVocabulary || [],
+          signal: controller.signal,
+          onProgress: (msg, ratio) => {
+            if (session.mounted) updateProgress(msg, ratio);
+          },
+        });
+        if (!session.mounted) return;
+        session.pastedText = transcription.rawTranscript;
+        session.annotatedTranscript = transcription.annotatedTranscript;
+        session.transcriptionNeedsReview = true;
+        if (textArea) textArea.value = session.pastedText;
+        updateWordCount();
+        setAnalyzing(false);
+        session.abortController = null;
+        setTab('text');
+        updateAnalyzeButtonLabel();
+        app.showToast('اكتمل التفريغ فقط. راجع النص وصحح الأخطاء ثم ابدأ التحليل.', 'success');
+        textArea?.focus();
+        return;
+      }
+
       if (isText) {
         lesson = await analyzeTranscriptText({
           apiKey,
           text: session.pastedText.trim(),
+          timestampSource: session.annotatedTranscript,
           translateToArabic: session.translateToArabic,
           customVocabulary: currentSettings.customVocabulary || [],
           titleHint: session.titleHint.trim(),
@@ -1068,10 +957,17 @@ export function renderImportView(container, app) {
 
       if (!session.mounted) return;
       updateProgress('جارٍ حفظ الحصة محليًا…', 0.98);
-      const saved = await persistLessonWithOptionalMedia(
-        lesson,
-        isText ? null : session.selectedMedia
-      );
+      const sourceMedia = session.youtubeVideoId ? null : session.selectedMedia;
+      lesson = normalizeLesson({
+        ...lesson,
+        sourceType: session.youtubeVideoId ? 'youtubeVideo' : (sourceMedia?.sourceType || lesson.sourceType),
+        sourceUrl: session.youtubeUrl || lesson.sourceUrl || null,
+        durationSeconds: sourceMedia?.durationSeconds || lesson.durationSeconds,
+        mediaMimeType: sourceMedia?.mimeType || lesson.mediaMimeType,
+        mediaFileName: sourceMedia?.fileName || lesson.mediaFileName,
+        mediaFileSize: sourceMedia?.blob?.size ?? lesson.mediaFileSize,
+      });
+      const saved = await persistLessonWithOptionalMedia(lesson, sourceMedia);
 
       if (!session.mounted) return;
       setAnalyzing(false);
@@ -1102,54 +998,56 @@ export function renderImportView(container, app) {
     syncFormInputs();
     renderError('');
 
+    const isText = session.tab === 'text';
+    const media = session.youtubeVideoId ? null : session.selectedMedia;
+    const transcript = String(session.pastedText || '').trim();
+    if (!transcript) {
+      renderError(
+        media
+          ? 'لا يمكن للتطبيق تفريغ ملف الصوت/الفيديو محليًا بلا نموذج. لم نُنشئ نصًا بديلًا. الصق التفريغ الحقيقي أو استخدم خدمة تفريغ متاحة.'
+          : 'الصق نص الحصة الفعلي أولًا حتى نبني تحليلًا أوليًا منه.'
+      );
+      if (isText) textArea?.focus();
+      return;
+    }
+
     const controller = new AbortController();
     session.abortController = controller;
-    setAnalyzing(true, 'جارٍ تحضير البيانات للتحليل التجريبي…', 0.18);
+    setAnalyzing(true, 'جارٍ تنظيم التفريغ واستخراج الشواهد الحرفية محليًا…', 0.2);
 
     try {
-      await abortableSleep(320, controller.signal);
+      await abortableSleep(40, controller.signal);
       if (!session.mounted) return;
-      updateProgress(
-        session.tab === 'file' && session.selectedMedia?.isVideo
-          ? `جارٍ محاكاة تحليل الفيديو عبر ${ANALYSIS_MODEL}…`
-          : 'جارٍ محاكاة التفريغ واستخراج الملخص…',
-        0.58
-      );
-      await abortableSleep(380, controller.signal);
-      if (!session.mounted) return;
-      updateProgress('جارٍ رصد استراتيجيات التعلّم النشط…', 0.88);
-      await abortableSleep(300, controller.signal);
-      if (!session.mounted) return;
-
-      const demoLesson = buildDemoLesson({
+      updateProgress('جارٍ استخراج الأسئلة والعبارات الصريحة من النص…', 0.55);
+      const lesson = buildLocalTranscriptLesson({
+        transcript,
         titleHint: session.titleHint,
         subjectHint: session.subjectHint,
-        mode: session.mode,
-        tab: session.tab,
-        pastedText: session.pastedText,
-        selectedMedia: session.selectedMedia,
-        translateToArabic: session.translateToArabic,
+        sourceType: session.youtubeVideoId ? 'youtubeVideo' : (media?.sourceType || 'pastedText'),
+        sourceUrl: session.youtubeUrl || '',
+        durationSeconds: media?.durationSeconds || 0,
+        mediaFileName: media?.fileName || null,
+        mediaFileSize: media?.blob?.size ?? null,
+        mediaMimeType: media?.mimeType || null,
       });
 
-      const saved = await persistLessonWithOptionalMedia(
-        demoLesson,
-        session.tab === 'file' ? session.selectedMedia : null
-      );
-
+      if (!session.mounted) return;
+      updateProgress('جارٍ حفظ التحليل الأولي محليًا…', 0.92);
+      const saved = await persistLessonWithOptionalMedia(lesson, media);
       if (!session.mounted) return;
       setAnalyzing(false);
       session.abortController = null;
-      app.showToast('تم إنشاء التقرير التجريبي وحفظه محليًا.', 'success');
+      app.showToast('تم إنشاء تحليل أولي من التفريغ الفعلي فقط، دون توليد محتوى بديل.', 'success');
       app.navigate('detail', { id: saved.id });
     } catch (err) {
       if (!session.mounted) return;
       setAnalyzing(false);
       session.abortController = null;
       if (err?.name === 'AbortError') {
-        app.showToast('تم إلغاء التحليل التجريبي.', 'info');
-      } else {
-        renderError(err?.message || 'تعذّر حفظ الحصة التجريبية.');
+        app.showToast('تم إلغاء التحليل الأولي.', 'info');
+        return;
       }
+      renderError(err?.message || 'تعذّر إنشاء التحليل الأولي من التفريغ.');
     }
   }
 
@@ -1166,16 +1064,63 @@ export function renderImportView(container, app) {
       event.preventDefault();
       if (event.key === 'Home') setTab('file');
       else if (event.key === 'End') setTab('text');
-      else setTab(session.tab === 'file' ? 'text' : 'file');
-      const focusTarget = session.tab === 'file' ? tabFileBtn : tabTextBtn;
+      else {
+        const tabs = ['file', 'text', 'youtube'];
+        const current = Math.max(0, tabs.indexOf(session.tab));
+        const step = event.key === 'ArrowLeft' ? 1 : -1;
+        setTab(tabs[(current + step + tabs.length) % tabs.length]);
+      }
+      const focusTarget = session.tab === 'file' ? tabFileBtn : session.tab === 'text' ? tabTextBtn : tabYouTubeBtn;
       focusTarget?.focus();
     }
   };
 
   tabFileBtn?.addEventListener('click', () => setTab('file'));
   tabTextBtn?.addEventListener('click', () => setTab('text'));
+  tabYouTubeBtn?.addEventListener('click', () => setTab('youtube'));
   tabFileBtn?.addEventListener('keydown', handleTabKeyDown);
   tabTextBtn?.addEventListener('keydown', handleTabKeyDown);
+  tabYouTubeBtn?.addEventListener('keydown', handleTabKeyDown);
+
+  youtubePreviewBtn?.addEventListener('click', () => {
+    const parsed = parseYouTubeUrl(youtubeInput?.value || '');
+    if (!parsed) {
+      if (youtubePlayer) youtubePlayer.innerHTML = '<div class="alert-banner alert-error">الرابط غير صالح. استخدم رابط YouTube كاملًا أو رابط youtu.be صحيحًا.</div>';
+      return;
+    }
+    session.youtubeUrl = parsed.canonicalUrl;
+    session.youtubeVideoId = parsed.videoId;
+    session.selectedMedia = null;
+    if (fileInput) fileInput.value = '';
+    renderFilePreview();
+    if (youtubeInput) youtubeInput.value = parsed.canonicalUrl;
+    if (youtubeOpenLink) {
+      youtubeOpenLink.href = parsed.canonicalUrl;
+      youtubeOpenLink.classList.remove('hidden');
+    }
+    if (youtubePlayer) {
+      youtubePlayer.innerHTML = `
+        <div class="card card-muted stack-sm">
+          <div class="row-between"><strong>معاينة الفيديو</strong><span class="badge badge-info">YouTube</span></div>
+          <div style="position:relative; width:100%; aspect-ratio:16/9; overflow:hidden; border-radius:var(--radius-md); background:#000;">
+            <iframe src="${escapeHtml(parsed.embedUrl)}" title="معاينة فيديو الحصة على YouTube" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen style="position:absolute; inset:0; width:100%; height:100%; border:0;"></iframe>
+          </div>
+          <span class="field-hint">بعد المعاينة انتقل إلى تبويب «لصق نص جاهز» لإضافة التفريغ، وسيبقى رابط الفيديو مرتبطًا بالحصة.</span>
+        </div>
+      `;
+    }
+    updatePipelinePreview();
+  });
+
+  youtubeInput?.addEventListener('input', () => {
+    const parsed = parseYouTubeUrl(youtubeInput.value);
+    session.youtubeUrl = parsed?.canonicalUrl || '';
+    session.youtubeVideoId = parsed?.videoId || '';
+    if (!parsed) {
+      if (youtubePlayer) youtubePlayer.innerHTML = '';
+      youtubeOpenLink?.classList.add('hidden');
+    }
+  });
 
   fileInput?.addEventListener('change', () => {
     const file = fileInput.files?.[0];
@@ -1214,6 +1159,7 @@ export function renderImportView(container, app) {
   textArea?.addEventListener('input', () => {
     session.pastedText = textArea.value;
     updateWordCount();
+    updateAnalyzeButtonLabel();
   });
 
   titleInput?.addEventListener('input', () => {
@@ -1239,8 +1185,75 @@ export function renderImportView(container, app) {
   analyzeBtn?.addEventListener('click', () => runRealAnalysis());
   demoBtn?.addEventListener('click', () => runDemoAnalysis());
 
+  externalOpenBtn?.addEventListener('click', async () => {
+    syncFormInputs();
+    try {
+      const key = externalProvider?.value || 'chatgpt';
+      const assistant = EXTERNAL_ASSISTANTS[key] || EXTERNAL_ASSISTANTS.chatgpt;
+      const prompt = buildExternalAnalysisPrompt({
+        transcript: session.pastedText,
+        titleHint: session.titleHint,
+        subjectHint: session.subjectHint,
+        youtubeUrl: session.youtubeUrl,
+      });
+      if (externalPrompt) {
+        externalPrompt.value = prompt;
+        externalPrompt.classList.remove('hidden');
+      }
+      window.open(assistant.url, '_blank', 'noopener,noreferrer');
+      try {
+        await navigator.clipboard.writeText(prompt);
+        if (externalStatus) externalStatus.textContent = `نُسخت التعليمات الموحدة. الصقها في ${assistant.label}، ثم أعد JSON والصقه في الحقل أدناه.`;
+        app.showToast(`تم نسخ تعليمات التحليل لفتح ${assistant.label}.`, 'success');
+      } catch (_clipboardError) {
+        externalPrompt?.focus();
+        externalPrompt?.select();
+        if (externalStatus) externalStatus.textContent = 'تعذّر النسخ التلقائي؛ تم إظهار التعليمات. انسخها يدويًا ثم الصقها في المساعد.';
+      }
+    } catch (err) {
+      if (externalStatus) externalStatus.textContent = err?.message || 'أدخل التفريغ الفعلي أولًا.';
+    }
+  });
+
+  externalImportBtn?.addEventListener('click', async () => {
+    if (session.isAnalyzing) return;
+    syncFormInputs();
+    try {
+      const providerKey = externalProvider?.value || 'chatgpt';
+      const assistant = EXTERNAL_ASSISTANTS[providerKey] || EXTERNAL_ASSISTANTS.chatgpt;
+      const lesson = normalizeExternalAnalysis({
+        response: externalResponse?.value || '',
+        transcript: session.pastedText,
+        titleHint: session.titleHint,
+        subjectHint: session.subjectHint,
+        sourceType: session.youtubeVideoId ? 'youtubeVideo' : 'pastedText',
+        sourceUrl: session.youtubeUrl || '',
+        provider: assistant.label,
+      });
+      externalImportBtn.disabled = true;
+      const sourceMedia = session.youtubeVideoId ? null : session.selectedMedia;
+      lesson = normalizeLesson({
+        ...lesson,
+        sourceType: session.youtubeVideoId ? 'youtubeVideo' : (sourceMedia?.sourceType || lesson.sourceType),
+        sourceUrl: session.youtubeUrl || lesson.sourceUrl || null,
+        durationSeconds: sourceMedia?.durationSeconds || lesson.durationSeconds,
+        mediaMimeType: sourceMedia?.mimeType || lesson.mediaMimeType,
+        mediaFileName: sourceMedia?.fileName || lesson.mediaFileName,
+        mediaFileSize: sourceMedia?.blob?.size ?? lesson.mediaFileSize,
+      });
+      const saved = await persistLessonWithOptionalMedia(lesson, sourceMedia);
+      app.showToast(`تم اعتماد نتيجة ${assistant.label} بعد توحيدها والتحقق من الشواهد.`, 'success');
+      app.navigate('detail', { id: saved.id });
+    } catch (err) {
+      if (externalStatus) externalStatus.textContent = err?.message || 'تعذّر اعتماد نتيجة المساعد.';
+    } finally {
+      if (externalImportBtn) externalImportBtn.disabled = false;
+    }
+  });
+
   // Initial render sync
   updateWordCount();
   renderFilePreview();
   updatePipelinePreview();
+  updateAnalyzeButtonLabel();
 }

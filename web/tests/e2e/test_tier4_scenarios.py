@@ -37,8 +37,7 @@ class Tier4ScenariosTest(E2ETestCase):
         )
         page.get_by_test_id("import-title").fill("ملاحظة حصة العلوم — الصف الثامن")
         page.get_by_test_id("import-subject").fill("العلوم")
-        page.get_by_test_id("import-analyze-btn").click()
-        self.wait_for_detail_loaded()
+        reviewed_transcript = self.transcribe_audio_review_then_analyze()
 
         # Review Tab 1: Transcript + AR/EN toggle
         page.get_by_test_id("detail-tab-transcript").click()
@@ -127,6 +126,10 @@ class Tier4ScenariosTest(E2ETestCase):
 
         # Create demo lesson and annotate
         self.nav("import")
+        page.get_by_test_id("import-tab-text").click()
+        page.get_by_test_id("import-text-area").fill(
+            "ما وظيفة الغشاء؟ فكّر بمفردك في الإجابة، ثم زاوج زميلك، وبعد ذلك شارك الفكرة مع الجميع."
+        )
         page.get_by_test_id("import-demo-btn").click()
         self.wait_for_detail_loaded()
         created_title = page.get_by_test_id("detail-title").inner_text().strip()
@@ -245,6 +248,10 @@ class Tier4ScenariosTest(E2ETestCase):
         self.create_demo_lesson_from_recorder()
 
         self.nav("import")
+        page.get_by_test_id("import-tab-text").click()
+        page.get_by_test_id("import-text-area").fill(
+            "فكّر بمفردك في السؤال، ثم زاوج زميلك، وبعد ذلك شارك الفكرة مع الجميع. ما الذي تعلمته؟"
+        )
         page.get_by_test_id("import-demo-btn").click()
         self.wait_for_detail_loaded()
 

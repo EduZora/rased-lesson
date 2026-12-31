@@ -95,9 +95,12 @@ def build_transcript_text(variant: str = "standard") -> str:
             "والتمثيل الضوئي في المختبر."
         )
     return (
-        "صباح الخير جميعًا. Good morning everyone. قبل أن نفتح الكتاب، فكّروا فرديًا لمدة دقيقة "
-        "ثم ناقشوا مع زميلكم: ماذا يحدث لنبات يعيش في الظلام؟ "
-        "Today we explore photosynthesis inside chloroplasts and stomata. "
+        "صباح الخير جميعًا. Good morning everyone. "
+        "Think individually for one minute, then discuss with your partner: what happens to a plant living in the dark? "
+        "قبل أن نفتح الكتاب، فكّروا فرديًا لمدة دقيقة ثم ناقشوا مع زميلكم: ماذا يحدث لنبات يعيش في الظلام؟ "
+        "Today we explore Photosynthesis inside chloroplasts and stomata openings. "
+        "أجبوا بسرية، ثم اكشفوا الأوراق وناقشوا وصححوا الإجابات. "
+        "Do not forget to fill in the exit ticket before the end of class with one term and one open question. "
         "لا تنسوا تعبئة تذكرة الخروج قبل نهاية الحصة."
     )
 
@@ -134,10 +137,11 @@ def build_analysis_payload(variant: str = "standard") -> dict[str, Any]:
         ]
         strategies = [
             {
+                "compassId": i + 1,
                 "name": f"استراتيجية نشطة {i + 1}",
                 "category": ["تعاوني", "استقصاء", "تقويم تكويني", "عصف ذهني", "تفكير ناقد"][i],
                 "description": f"وصف الاستراتيجية رقم {i + 1} داخل الحصة الطويلة.",
-                "evidenceQuote": f"دليل نصي من المقطع رقم {i + 1}.",
+                "evidenceQuote": f"strategy evidence marker {i + 1} for the classroom review.",
                 "timestamp": f"{i * 4:02d}:00",
                 "confidence": "high" if i < 3 else "medium",
             }
@@ -401,7 +405,7 @@ def build_analysis_payload(variant: str = "standard") -> dict[str, Any]:
                 "sectionTitle": "شرح البلاستيدات الخضراء",
                 "detectedLanguage": "mixed",
                 "arabicText": "اليوم نستكشف التمثيل الضوئي (Photosynthesis) داخل البلاستيدات الخضراء (Chloroplasts) وفتحات الثغور (Stomata).",
-                "originalText": "Today we explore photosynthesis inside chloroplasts and stomata openings.",
+                "originalText": "Today we explore Photosynthesis inside chloroplasts and stomata openings.",
             },
             {
                 "id": "mock-seg-3",
@@ -416,6 +420,7 @@ def build_analysis_payload(variant: str = "standard") -> dict[str, Any]:
         ],
         "strategies": [
             {
+                "compassId": 1,
                 "name": "فكّر - زاوج - شارك",
                 "category": "تعاوني",
                 "description": "منح الطلبة دقيقة للتفكير الفردي قبل النقاش الثنائي والمشاركة الصفية.",
@@ -424,10 +429,11 @@ def build_analysis_payload(variant: str = "standard") -> dict[str, Any]:
                 "confidence": "high",
             },
             {
-                "name": "تذكرة الخروج",
+                "compassId": 5,
+                "name": "المواجهة (اكشف أوراقك)",
                 "category": "تقويم تكويني",
-                "description": "تقويم سريع للفهم الفردي في ختام الحصة.",
-                "evidenceQuote": "لا تنسوا تعبئة تذكرة الخروج قبل نهاية الحصة.",
+                "description": "إجابة فردية سرية يتبعها كشف متزامن للأوراق ومناقشة وتصحيح.",
+                "evidenceQuote": "أجبوا بسرية، ثم اكشفوا الأوراق وناقشوا وصححوا الإجابات.",
                 "timestamp": "04:20",
                 "confidence": "high",
             },

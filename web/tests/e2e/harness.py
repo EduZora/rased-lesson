@@ -346,7 +346,7 @@ class E2ETestCase(unittest.TestCase):
             return
         parsed = urlparse(url)
         host = (parsed.hostname or "").lower()
-        if host in ("127.0.0.1", "localhost", GEMINI_HOST):
+        if host in ("127.0.0.1", "localhost", GEMINI_HOST, "youtube-nocookie.com", "www.youtube-nocookie.com"):
             return
         self.external_requests.append(url)
 
@@ -398,8 +398,11 @@ class E2ETestCase(unittest.TestCase):
             is_checked = remember_toggle.is_checked()
             if is_checked != remember:
                 remember_toggle.click()
-        self.page.get_by_test_id("settings-api-save").click()
-        self.page.wait_for_timeout(150)
+        self.gemini.set_mode("test_key_ok")
+        self.page.get_by_test_id("settings-api-test").click()
+        expect(self.page.get_by_test_id("settings-api-status")).to_contain_text(
+            "نجح الاختبار", timeout=12_000
+        )
 
     def open_first_lesson(self) -> None:
         """Navigate Home and click the first rendered lesson card."""
@@ -436,21 +439,49 @@ class E2ETestCase(unittest.TestCase):
 
     def wait_for_detail_loaded(self, timeout: int = 12_000) -> None:
         assert self.page is not None
-        expect(self.page.get_by_test_id("detail-title")).to_be_visible(timeout=timeout)
-        expect(self.page.get_by_test_id("detail-tab-transcript")).to_be_visible(timeout=timeout)
+        try:
+            expect(self.page.get_by_test_id("detail-title")).to_be_visible(timeout=timeout)
+            expect(self.page.get_by_test_id("detail-tab-transcript")).to_be_visible(timeout=timeout)
+        except AssertionError as exc:
+            import_error = ""
+            slot = self.page.locator("#import-error-slot")
+            if slot.count() > 0:
+                try:
+                    import_error = slot.inner_text(timeout=500)
+                except Exception:
+                    import_error = ""
+            raise AssertionError(
+                f"Lesson detail did not open. Import status/error: {import_error or 'not displayed'}"
+            ) from exc
+
+    def transcribe_audio_review_then_analyze(self, timeout: int = 15_000) -> str:
+        """Run the two-stage audio path: transcribe, review the text, then analyze."""
+        assert self.page is not None
+        self.page.get_by_test_id("import-analyze-btn").click()
+        transcript_area = self.page.get_by_test_id("import-text-area")
+        expect(transcript_area).to_be_visible(timeout=timeout)
+        self.page.wait_for_function(
+            "() => (document.querySelector('[data-testid=\\\"import-text-area\\\"]')?.value || '').trim().length > 20",
+            timeout=timeout,
+        )
+        transcript = transcript_area.input_value().strip()
+        if len(transcript) < 20:
+            raise AssertionError("Audio transcription returned no reviewable text.")
+        # The test explicitly re-enters the reviewed source before starting analysis.
+        transcript_area.fill(transcript)
+        self.page.get_by_test_id("import-analyze-btn").click()
+        self.wait_for_detail_loaded(timeout=timeout)
+        return transcript
 
     def create_demo_lesson_from_recorder(self, timeout: int = 12_000) -> None:
-        """Run the real 3-step studio flow: rec-demo-simulate -> rec-analyze -> import-demo-btn."""
+        """Create a local-only report from a known literal transcript (no synthetic audio)."""
         assert self.page is not None
-        self.nav("record")
-        self.page.get_by_test_id("rec-demo-simulate").click()
-        expect(self.page.locator("#view-root .badge-mode-demo", has_text="محاكاة تجريبية")).to_be_visible(timeout=timeout)
-        analyze_btn = self.page.get_by_test_id("rec-analyze")
-        expect(analyze_btn).to_be_visible(timeout=timeout)
-        analyze_btn.click()
-        demo_btn = self.page.get_by_test_id("import-demo-btn")
-        expect(demo_btn).to_be_visible(timeout=timeout)
-        demo_btn.click()
+        self.nav("import")
+        self.page.get_by_test_id("import-tab-text").click()
+        self.page.get_by_test_id("import-text-area").fill(
+            "فكّر بمفردك في السؤال، ثم زاوج زميلك، وبعد ذلك شارك الفكرة مع الجميع. ما الذي تعلمته؟"
+        )
+        self.page.get_by_test_id("import-demo-btn").click()
         self.wait_for_detail_loaded(timeout=timeout)
 
     def count_storage_lessons(self) -> int:

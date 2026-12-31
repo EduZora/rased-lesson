@@ -104,11 +104,11 @@ export function renderSettingsView(container, app) {
               <span>مفتاح Gemini API (BYOK)</span>
             </h2>
             <p class="text-muted" style="font-size: var(--text-xs); margin-block-start: 4px;">
-              أدخل مفتاحك الشخصي من Google AI Studio لتفعيل التفريغ والتحليل المباشر. بدون مفتاح يعمل التطبيق فوراً في وضع التجربة التفاعلي.
+              أدخل مفتاحك من Google AI Studio، واختبره أولاً. لن يُحفظ المفتاح أو يُستخدم للتحليل المباشر إلا بعد نجاح الاتصال الفعلي.
             </p>
           </div>
           <span class="badge ${settings.apiKey ? 'badge-mode-live' : 'badge-mode-demo'}" data-settings-key-badge>
-            ${settings.apiKey ? 'مفتاح محفوظ' : 'غير مُعدّ (وضع التجربة)'}
+            ${settings.apiKey ? 'مفتاح محفوظ بعد الاختبار' : 'لا يوجد مفتاح صالح محفوظ'}
           </span>
         </div>
 
@@ -148,18 +148,14 @@ export function renderSettingsView(container, app) {
           <span class="switch-track"><span class="switch-thumb"></span></span>
           <span class="stack-sm" style="gap: 0;">
             <span class="font-bold" style="font-size: var(--text-sm);">تذكّر المفتاح على هذا الجهاز</span>
-            <span class="text-subtle" style="font-size: var(--text-xs);">الخيار غير مفعّل افتراضياً: يُحفظ المفتاح في sessionStorage لهذه الجلسة فقط، ثم يزول عند إغلاق المتصفح.</span>
+            <span class="text-subtle" style="font-size: var(--text-xs);">يُطبّق هذا الخيار بعد نجاح الاختبار فقط. عند تعطيله يُحفظ المفتاح للجلسة الحالية؛ وعند تفعيله يبقى على هذا الجهاز. قد تحتاج إلى إعادة إدخال مفتاح من إصدار سابق واختباره مرة واحدة.</span>
           </span>
         </label>
 
         <div class="row-wrap" style="gap: var(--space-2);">
-          <button type="button" class="btn btn-primary" data-testid="settings-api-save">
-            ${icon('check', 16)}
-            <span>حفظ المفتاح</span>
-          </button>
-          <button type="button" class="btn btn-secondary" data-testid="settings-api-test">
-            ${icon('sparkles', 16)}
-            <span>اختبار الاتصال</span>
+          <button type="button" class="btn btn-primary" data-testid="settings-api-test">
+            ${icon('shield-check', 16)}
+            <span>اختبار المفتاح وحفظه</span>
           </button>
           <button type="button" class="btn btn-danger-soft" data-testid="settings-api-clear">
             ${icon('trash', 16)}
@@ -430,7 +426,7 @@ export function renderSettingsView(container, app) {
   function refreshKeyBadge(hasKey) {
     if (!keyBadge) return;
     keyBadge.className = `badge ${hasKey ? 'badge-mode-live' : 'badge-mode-demo'}`;
-    keyBadge.textContent = hasKey ? 'مفتاح محفوظ' : 'غير مُعدّ (وضع التجربة)';
+    keyBadge.textContent = hasKey ? 'مفتاح محفوظ ومختبر' : 'لا يوجد مفتاح صالح محفوظ';
   }
 
   async function refreshStorageMeterUI() {
@@ -457,43 +453,17 @@ export function renderSettingsView(container, app) {
     keyToggleBtn.innerHTML = icon(isPassword ? 'eye-off' : 'eye', 18);
   });
 
-  // Remember toggle updates immediately
+  // Storage preference only affects the next successfully verified key.
   rememberCheck?.addEventListener('change', () => {
-    const currentKey = keyInput.value.trim();
-    app.updateSettings({
-      rememberApiKey: rememberCheck.checked,
-      apiKey: currentKey,
-    });
+    app.updateSettings({ rememberApiKey: rememberCheck.checked });
     app.showToast(
       rememberCheck.checked
-        ? 'سيُحفظ المفتاح على هذا الجهاز (localStorage).'
-        : 'سيُحفظ المفتاح لهذه الجلسة فقط (sessionStorage).',
+        ? 'سيُحفظ المفتاح على هذا الجهاز بعد نجاح الاختبار.'
+        : 'سيُحفظ المفتاح للجلسة الحالية فقط بعد نجاح الاختبار.',
       'info'
     );
   });
-
-  // Save API Key
-  container.querySelector('[data-testid="settings-api-save"]')?.addEventListener('click', () => {
-    const apiKey = keyInput.value.trim();
-    app.updateSettings({
-      apiKey,
-      rememberApiKey: rememberCheck.checked,
-    });
-    refreshKeyBadge(Boolean(apiKey));
-    if (apiKey) {
-      showApiStatus(
-        rememberCheck.checked
-          ? 'تم حفظ مفتاح Gemini API محلياً على هذا الجهاز بنجاح.'
-          : 'تم حفظ مفتاح Gemini API لهذه الجلسة فقط بنجاح.',
-        'success'
-      );
-      app.showToast('تم حفظ مفتاح Gemini API.', 'success');
-    } else {
-      showApiStatus('تم تفريغ المفتاح — التطبيق الآن في وضع التجربة التفاعلي.', 'info');
-    }
-  });
-
-  // Clear API Key
+// Clear API Key
   container.querySelector('[data-testid="settings-api-clear"]')?.addEventListener('click', () => {
     app.clearApiKey();
     keyInput.value = '';
@@ -502,23 +472,58 @@ export function renderSettingsView(container, app) {
     app.showToast('تم مسح المفتاح.', 'success');
   });
 
-  // Test Connection (real geminiClient.testApiKey)
+  // A key is accepted only after a successful live request to Gemini.
   testBtn?.addEventListener('click', async () => {
-    const candidateKey = keyInput.value.trim() || app.getState().settings.apiKey || '';
+    const candidateKey = keyInput.value.trim();
     if (!candidateKey) {
-      showApiStatus('يرجى إدخال مفتاح Gemini API أولاً قبل اختبار الاتصال.', 'warning');
+      showApiStatus('أدخل مفتاح Gemini API أولاً. لم يتم حفظ أي تغيير.', 'warning');
+      keyInput?.focus();
       return;
     }
 
     testBtn.disabled = true;
-    showApiStatus('جارٍ التحقق من مفتاح Gemini API...', 'info');
-    const result = await testApiKey(candidateKey);
-    testBtn.disabled = false;
+    testBtn.innerHTML = `${icon('loader-circle', 16)}<span>جارٍ اختبار المفتاح…</span>`;
+    showApiStatus('جارٍ اختبار المفتاح فعليًا مع Google Gemini. لن يُحفظ إلا إذا نجح الاختبار.', 'info');
 
-    if (result.ok) {
-      showApiStatus(`${result.message} (زمن الاستجابة: ${result.latencyMs} مللي ثانية)`, 'success');
-    } else {
-      showApiStatus(result.message || 'تعذّر التحقق من المفتاح.', 'error');
+    try {
+      const result = await testApiKey(candidateKey);
+      if (result.ok) {
+        const saved = app.updateSettings({
+          apiKey: candidateKey,
+          rememberApiKey: Boolean(rememberCheck?.checked),
+        });
+        refreshKeyBadge(Boolean(saved.apiKey));
+        showApiStatus(
+          `نجح الاختبار وتم حفظ المفتاح. زمن الاستجابة: ${result.latencyMs} مللي ثانية. ${rememberCheck?.checked ? 'سيبقى على هذا الجهاز.' : 'سيظل محفوظًا لهذه الجلسة فقط.'}` ,
+          'success'
+        );
+        app.showToast('تم التحقق من مفتاح Gemini وحفظه.', 'success');
+      } else {
+        const currentKey = String(app.getState().settings.apiKey || '').trim();
+        const authRejected = [400, 401, 403].includes(Number(result.statusCode));
+        if (candidateKey === currentKey && authRejected) {
+          app.clearApiKey();
+          keyInput.value = '';
+          refreshKeyBadge(false);
+          showApiStatus(
+            `${result.message || 'رفضت Google المفتاح.'} أُزيل المفتاح المحفوظ لأنه لم يعد مقبولًا. أدخل مفتاحًا صالحًا واختبره من جديد.`,
+            'error'
+          );
+        } else {
+          showApiStatus(
+            `${result.message || 'فشل اختبار المفتاح.'} لم يتم حفظ المفتاح أو استبدال المفتاح المحفوظ.`,
+            'error'
+          );
+        }
+      }
+    } catch (err) {
+      showApiStatus(
+        `${err?.message || 'تعذّر الاتصال بخدمة Gemini.'} لم يتم حفظ المفتاح.`,
+        'error'
+      );
+    } finally {
+      testBtn.disabled = false;
+      testBtn.innerHTML = `${icon('shield-check', 16)}<span>اختبار المفتاح وحفظه</span>`;
     }
   });
 

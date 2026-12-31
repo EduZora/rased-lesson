@@ -208,7 +208,7 @@ export function buildLessonText(lesson, opts = {}) {
     if (cls.subject) lines.push(`المادة: ${cls.subject}`);
     if (cls.grade) lines.push(`الصف: ${cls.grade}`);
     if (cls.topic) lines.push(`الموضوع: ${cls.topic}`);
-    lines.push(`التقييم العام: ${cls.overallRating} / 5`);
+    lines.push(`التقييم العام: ${cls.overallRating == null ? 'لم يُحتسب' : `${cls.overallRating} / 5`}`);
     if (cls.evaluationSummary) {
       lines.push('');
       lines.push(`ملخص التقييم: ${cls.evaluationSummary}`);
@@ -324,12 +324,13 @@ export function buildLessonMarkdown(lesson, opts = {}) {
   lines.push(`| التاريخ | ${formatDateAr(safe.createdAt) || safe.createdAt} |`);
   lines.push(`| المدة | ${formatDuration(safe.durationSeconds)} |`);
   lines.push(`| المصدر | ${SOURCE_TYPE_LABELS[safe.sourceType] || safe.sourceType} |`);
+  if (safe.sourceUrl) lines.push(`| رابط المصدر | ${safe.sourceUrl} |`);
   lines.push(`| اللغة | ${LANGUAGE_LABELS[safe.detectedLanguage] || safe.detectedLanguage} (عربي ${safe.languageBreakdown.ar}% / إنجليزي ${safe.languageBreakdown.en}%) |`);
   if (o.includeClassification) {
     if (cls.subject) lines.push(`| المادة | ${cls.subject} |`);
     if (cls.grade) lines.push(`| الصف | ${cls.grade} |`);
     if (cls.topic) lines.push(`| الموضوع | ${cls.topic} |`);
-    lines.push(`| التقييم العام | ${cls.overallRating} / 5 |`);
+    lines.push(`| التقييم العام | ${cls.overallRating == null ? 'لم يُحتسب' : `${cls.overallRating} / 5`} |`);
   }
   if (safe.tags.length > 0) {
     lines.push(`| الوسوم | ${safe.tags.join('، ')} |`);
@@ -594,7 +595,7 @@ export function buildPrintableReportHtml(lesson, opts = {}) {
       </div>
       <div class="print-meta-cell">
         <div class="print-meta-label">التقييم العام</div>
-        <div class="print-meta-value" dir="ltr">${escapeHtml(cls.overallRating)} / 5</div>
+        <div class="print-meta-value" dir="ltr">${cls.overallRating == null ? "لم يُحتسب" : `${escapeHtml(cls.overallRating)} / 5`}</div>
       </div>
     </section>
   `);

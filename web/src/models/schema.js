@@ -11,6 +11,7 @@ export const SOURCE_TYPES = Object.freeze([
   'recording',
   'audioFile',
   'videoFile',
+  'youtubeVideo',
   'pastedText',
   'sample',
 ]);
@@ -26,6 +27,7 @@ export const SOURCE_TYPE_LABELS = Object.freeze({
   recording: 'تسجيل مباشر',
   audioFile: 'ملف صوتي',
   videoFile: 'ملف فيديو',
+  youtubeVideo: 'رابط YouTube',
   pastedText: 'نص ملصق',
   sample: 'درس نموذجي',
 });
@@ -116,6 +118,7 @@ function normalizeSourceType(code, isSample = false) {
   const norm = asString(code).trim().toLowerCase();
   if (norm === 'recording' || norm === 'mic' || norm === 'live') return 'recording';
   if (norm === 'videofile' || norm === 'video_file' || norm === 'video') return 'videoFile';
+  if (norm === 'youtubevideo' || norm === 'youtube' || norm === 'youtube_video') return 'youtubeVideo';
   if (
     norm === 'pastedtext' ||
     norm === 'pasted_text' ||
@@ -224,8 +227,10 @@ function normalizeLanguageBreakdown(rawBreakdown, segments, fallbackLang) {
 function normalizeSegment(rawSeg, index) {
   const seg = asObject(rawSeg);
   // Support both canonical schema and legacy preview fields (start/end/ar/en/section)
-  const startTime = asString(seg.startTime || seg.start || '00:00').trim() || '00:00';
-  const endTime = asString(seg.endTime || seg.end || startTime).trim() || startTime;
+  const startCandidate = seg.startTime ?? seg.start;
+  const endCandidate = seg.endTime ?? seg.end;
+  const startTime = startCandidate === '' ? '' : asString(startCandidate || '00:00').trim() || '00:00';
+  const endTime = endCandidate === '' ? '' : asString(endCandidate || startTime || '00:00').trim() || startTime || '00:00';
   const arabicText = asString(seg.arabicText ?? seg.ar ?? seg.text ?? '').trim();
   const originalText = asString(seg.originalText ?? seg.en ?? arabicText).trim();
   const hasDiff =
@@ -332,6 +337,7 @@ export function normalizeLesson(raw) {
     updatedAt,
     durationSeconds: asNonNegativeInt(src.durationSeconds, 0),
     sourceType,
+    sourceUrl: asNullableString(src.sourceUrl),
     mediaId: asNullableString(src.mediaId),
     mediaMimeType: asNullableString(src.mediaMimeType),
     mediaFileName: asNullableString(src.mediaFileName ?? src.originalFileName),
@@ -356,7 +362,7 @@ export function normalizeLesson(raw) {
       topic: asString(rawClass.topic || src.topic || '').trim(),
       detectedLanguage,
       objectives: asStringArray(rawClass.objectives ?? src.objectives),
-      overallRating: clampRating(rawClass.overallRating ?? src.rating ?? 0),
+      overallRating: rawClass.overallRating === null ? null : clampRating(rawClass.overallRating ?? src.rating ?? 0),
       evaluationSummary: asString(
         rawClass.evaluationSummary || src.evaluationSummary || ''
       ).trim(),
@@ -418,6 +424,7 @@ export function createEmptyLesson(overrides = {}) {
     updatedAt: nowIso,
     durationSeconds: 0,
     sourceType: 'pastedText',
+    sourceUrl: null,
     mediaId: null,
     mediaMimeType: null,
     mediaFileName: null,

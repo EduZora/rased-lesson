@@ -74,6 +74,7 @@ describe('Schema enums & constants', () => {
       'recording',
       'audioFile',
       'videoFile',
+      'youtubeVideo',
       'pastedText',
       'sample',
     ]);
@@ -82,6 +83,20 @@ describe('Schema enums & constants', () => {
 });
 
 describe('normalizeLesson & legacy mapping', () => {
+  it('preserves YouTube source links and explicit unscored ratings', () => {
+    const lesson = normalizeLesson({
+      sourceType: 'youtubeVideo',
+      sourceUrl: 'https://www.youtube.com/watch?v=abcdefghijk',
+      classification: { overallRating: null },
+      segments: [{ startTime: '', endTime: '', originalText: 'نص أصلي' }],
+    });
+    assert.equal(lesson.sourceType, 'youtubeVideo');
+    assert.equal(lesson.sourceUrl, 'https://www.youtube.com/watch?v=abcdefghijk');
+    assert.equal(lesson.classification.overallRating, null);
+    assert.equal(lesson.segments[0].startTime, '');
+    assert.equal(lesson.segments[0].endTime, '');
+  });
+
   it('normalizes empty or malformed input into a complete Lesson object', () => {
     const lesson = normalizeLesson(null);
     assert.ok(lesson.id.startsWith('lesson-'));

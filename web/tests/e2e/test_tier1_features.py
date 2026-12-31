@@ -207,16 +207,13 @@ class Tier1FeaturesTest(E2ETestCase):
             self.assertGreater(box["width"], 100)
             self.assertGreater(box["height"], 40)
 
-        with self.subTest("demo_simulate_creates_and_opens_lesson"):
+        with self.subTest("simulation_is_not_mistaken_for_a_real_recording"):
             page.get_by_test_id("rec-demo-simulate").click()
             expect(page.locator("#view-root .badge-mode-demo", has_text="محاكاة تجريبية")).to_be_visible(timeout=12_000)
             analyze_btn = page.get_by_test_id("rec-analyze")
             expect(analyze_btn).to_be_visible(timeout=12_000)
-            analyze_btn.click()
-            demo_btn = page.get_by_test_id("import-demo-btn")
-            expect(demo_btn).to_be_visible(timeout=12_000)
-            demo_btn.click()
-            self.wait_for_detail_loaded()
+            self.assertTrue(analyze_btn.is_disabled())
+            self.assertEqual(page.get_by_test_id("rec-save-draft").is_disabled(), True)
 
         self.save_screenshot("tier1_f04_record")
         self.assert_no_runtime_errors()
@@ -230,6 +227,7 @@ class Tier1FeaturesTest(E2ETestCase):
         with self.subTest("tabs_and_dropzone_visible"):
             expect(page.get_by_test_id("import-tab-file")).to_be_visible()
             expect(page.get_by_test_id("import-tab-text")).to_be_visible()
+            expect(page.get_by_test_id("import-tab-youtube")).to_be_visible()
             expect(page.get_by_test_id("import-dropzone")).to_be_visible()
 
         with self.subTest("attach_audio_file"):
@@ -295,17 +293,37 @@ class Tier1FeaturesTest(E2ETestCase):
                 }
             )
             page.get_by_test_id("import-analyze-btn").click()
-            self.wait_for_detail_loaded()
 
+            # Step 1: transcription only. No pedagogical report is created until the user reviews the text.
+            transcript_area = page.get_by_test_id("import-text-area")
+            expect(transcript_area).to_be_visible(timeout=12_000)
+            transcript_area.wait_for(state="visible")
+            page.wait_for_function(
+                "() => document.querySelector('[data-testid=\\\"import-text-area\\\"]')?.value?.length > 20",
+                timeout=12_000,
+            )
             transcribe_reqs = self.gemini.requests_matching(model="gemini-transcribe-1")
             helium_reqs = self.gemini.requests_matching(model="gemini-helium")
             delete_reqs = self.gemini.requests_matching(method="DELETE", path_contains="/v1beta/files/")
-            self.assertEqual(len(transcribe_reqs), 1, "Expected 1 gemini-transcribe-1 call")
+            self.assertEqual(len(transcribe_reqs), 1, "Expected one transcription call")
             self.assertIn("/v1beta/interactions", transcribe_reqs[0].url)
             self.assertIn("Photosynthesis", transcribe_reqs[0].post_data)
-            self.assertEqual(len(helium_reqs), 1, "Expected 1 gemini-helium call")
-            self.assertIn("/v1/interactions", helium_reqs[0].url)
-            self.assertGreaterEqual(len(delete_reqs), 1, "Expected DELETE cleanup call")
+            self.assertEqual(len(helium_reqs), 0, "Analysis must wait for transcript review")
+            self.assertGreaterEqual(len(delete_reqs), 1, "Temporary transcription upload must be deleted")
+
+            # Step 2: correct the actual transcript, then explicitly start lesson analysis.
+            reviewed_transcript = (
+                "النص المعتمد بعد المراجعة: فكّروا فرديًا لمدة دقيقة ثم ناقشوا مع زميلكم. "
+                "ما وظيفة البلاستيدات الخضراء في عملية التمثيل الضوئي؟"
+            )
+            transcript_area.fill(reviewed_transcript)
+            page.get_by_test_id("import-analyze-btn").click()
+            self.wait_for_detail_loaded()
+            helium_reqs = self.gemini.requests_matching(model="gemini-helium")
+            self.assertEqual(len(helium_reqs), 1, "Expected one analysis call after review")
+            self.assertIn("النص المعتمد بعد مراجعة المستخدم", helium_reqs[0].post_data)
+            self.assertIn(reviewed_transcript, helium_reqs[0].post_data)
+            self.assertEqual(self.gemini.count_requests(model="gemini-transcribe-1"), 1)
 
         with self.subTest("video_direct_pipeline_skips_transcribe"):
             self.gemini.reset_requests()
@@ -340,12 +358,32 @@ class Tier1FeaturesTest(E2ETestCase):
             self.assertEqual(len(helium_reqs), 1)
             self.assertIn("/v1/interactions", helium_reqs[0].url)
 
-        with self.subTest("demo_mode_without_api_calls"):
-            self.gemini.reset_requests()
+        with self.subTest("YouTube_link_preview_and_provider_handoff"):
             self.nav("import")
+            page.get_by_test_id("import-tab-youtube").click()
+            page.get_by_test_id("import-youtube-url").fill("https://youtu.be/abcdefghijk")
+            page.locator("#import-youtube-preview").click()
+            expect(page.locator("#import-youtube-player iframe")).to_be_visible()
+            page.get_by_test_id("import-tab-text").click()
+            transcript = "فكّر بمفردك في السؤال، ثم زاوج زميلك، وبعد ذلك شارك الفكرة مع الجميع."
+            page.get_by_test_id("import-text-area").fill(transcript)
+            expect(page.locator("#external-assistant-provider")).to_be_visible()
+            expect(page.locator("#external-assistant-open")).to_be_visible()
+            page.locator("#external-assistant-open").click()
+            self.assertIn("#001", page.locator("#external-assistant-prompt").input_value())
+
+        with self.subTest("local_analysis_uses_only_supplied_transcript"):
+            self.gemini.reset_requests()
+            self.nav("home")
+            self.nav("import")
+            page.get_by_test_id("import-tab-text").click()
+            transcript = "فكّر بمفردك في السؤال، ثم زاوج زميلك، وبعد ذلك شارك الفكرة مع الجميع."
+            page.get_by_test_id("import-text-area").fill(transcript)
             page.get_by_test_id("import-demo-btn").click()
             self.wait_for_detail_loaded()
             self.assertEqual(len(self.gemini.recorded), 0)
+            page.get_by_test_id("detail-tab-transcript").click()
+            self.assertIn(transcript, page.locator("#detail-panel-transcript").inner_text())
 
         self.assert_no_runtime_errors()
 
@@ -402,8 +440,22 @@ class Tier1FeaturesTest(E2ETestCase):
             self.assertIn("لا يوجد ملف وسائط مرفق", player.inner_text())
             self.assertEqual(page.get_by_test_id("player-speed").count(), 0)
 
-        # Create a real lesson with an attached synthesized 16kHz WAV blob in IndexedDB
-        self.create_demo_lesson_from_recorder()
+        # Attach an actual audio blob to a transcript-only local lesson (no API key).
+        self.nav("import")
+        page.get_by_test_id("import-tab-file").click()
+        page.get_by_test_id("import-file-input").set_input_files(
+            {
+                "name": "local-player-test.wav",
+                "mimeType": "audio/wav",
+                "buffer": make_wav_bytes(1.2),
+            }
+        )
+        page.get_by_test_id("import-tab-text").click()
+        page.get_by_test_id("import-text-area").fill(
+            "شرح المعلم انتقال الماء عبر الغشاء. ما وظيفة الغشاء؟ ناقشوا الإجابة مع زملائكم."
+        )
+        page.get_by_test_id("import-demo-btn").click()
+        self.wait_for_detail_loaded()
 
         with self.subTest("player_and_speed_visible"):
             expect(page.get_by_test_id("audio-player")).to_be_visible()
@@ -425,10 +477,13 @@ class Tier1FeaturesTest(E2ETestCase):
             else:
                 speed.click()
 
-        with self.subTest("clickable_timestamp_in_transcript"):
+        with self.subTest("local_analysis_does_not_invent_timestamps"):
             page.get_by_test_id("detail-tab-transcript").click()
             ts_match = page.locator("button:has-text('00:00'), button:has-text('02:30'), button:has-text('05:45'), [data-timestamp]")
-            self.assertGreaterEqual(ts_match.count(), 1)
+            self.assertEqual(
+                ts_match.count(), 0,
+                "The no-key transcript-only path must not invent word timestamps."
+            )
 
         with self.subTest("duration_displayed_in_player"):
             self.assertRegex(page.get_by_test_id("audio-player").inner_text(), r"\d{2}:\d{2}")
@@ -629,6 +684,10 @@ class Tier1FeaturesTest(E2ETestCase):
         with self.subTest("create_demo_and_persist_after_reload"):
             before = self.count_storage_lessons()
             self.nav("import")
+            page.get_by_test_id("import-tab-text").click()
+            page.get_by_test_id("import-text-area").fill(
+                "يطرح المعلم سؤالاً عن انتقال الماء، ثم يطلب من الطلاب كتابة تفسيرهم ومناقشته."
+            )
             page.get_by_test_id("import-demo-btn").click()
             self.wait_for_detail_loaded()
             page.reload(wait_until="domcontentloaded")
@@ -747,18 +806,43 @@ class Tier1FeaturesTest(E2ETestCase):
 
     # ------------------------------------------------------------------ F15
     def test_f15_settings_and_privacy_controls(self) -> None:
-        """F15: Empty default key, save, remember toggle, clear, theme modes & vocab."""
+        """F15: Empty default key, verify-before-save gate, remember toggle, clear, theme modes & vocab."""
         page = self.open_app()
+        previous_console_policy = self.allow_console_errors
+        self.allow_console_errors = True  # Expected 401 from the invalid-key test.
         self.nav("settings")
 
         with self.subTest("api_key_empty_by_default"):
             self.assertEqual(page.get_by_test_id("settings-api-key").input_value(), "")
 
-        with self.subTest("save_and_clear_api_key"):
+        with self.subTest("invalid_key_is_not_saved"):
             key_input = page.get_by_test_id("settings-api-key")
-            key_input.fill("AIzaLocalSaveTestKey000000000000000")
-            page.get_by_test_id("settings-api-save").click()
-            page.wait_for_timeout(150)
+            invalid_key = "AIzaDefinitelyInvalidKey000000000000"
+            self.allow_console_errors = True  # The expected mock 401 is surfaced by Chromium as a resource error.
+            self.gemini.set_mode("err_401")
+            key_input.fill(invalid_key)
+            page.get_by_test_id("settings-api-test").click()
+            expect(page.get_by_test_id("settings-api-status")).to_contain_text(
+                "لم يتم حفظ", timeout=12_000
+            )
+            stored = page.evaluate(
+                "() => ({session: sessionStorage.getItem('rased_api_key_session'), "
+                "local: JSON.parse(localStorage.getItem('rased_settings_v1') || '{}').apiKey || ''})"
+            )
+            self.assertNotIn(invalid_key, str(stored))
+
+        with self.subTest("valid_key_is_tested_then_saved_and_cleared"):
+            valid_key = "AIzaValidAfterMockGeminiTest000000000"
+            self.gemini.set_mode("test_key_ok")
+            key_input.fill(valid_key)
+            page.get_by_test_id("settings-api-test").click()
+            expect(page.get_by_test_id("settings-api-status")).to_contain_text(
+                "نجح الاختبار وتم حفظ المفتاح", timeout=12_000
+            )
+            stored = page.evaluate(
+                "() => sessionStorage.getItem('rased_api_key_session')"
+            )
+            self.assertEqual(stored, valid_key)
             page.get_by_test_id("settings-api-clear").click()
             page.wait_for_timeout(150)
             self.assertEqual(key_input.input_value(), "")
@@ -787,6 +871,7 @@ class Tier1FeaturesTest(E2ETestCase):
 
         self.save_screenshot("tier1_f15_settings")
         self.assert_no_runtime_errors()
+        self.allow_console_errors = previous_console_policy
 
     # ------------------------------------------------------------------ F16
     def test_f16_insights_dashboard(self) -> None:
