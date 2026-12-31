@@ -630,8 +630,7 @@ export function extractAnnotatedTranscript(json) {
       if (wordInfos.length === 0) continue;
 
       const baseText = typeof item.text === 'string' ? item.text : '';
-      const encoded =
-        encoder && decoder && baseText ? encoder.encode(baseText) : null;
+      const encoded = encoder && decoder && baseText ? encoder.encode(baseText) : null;
 
       for (const ann of wordInfos) {
         let word = typeof ann.text === 'string' ? ann.text.trim() : '';
@@ -647,48 +646,51 @@ export function extractAnnotatedTranscript(json) {
           word,
           startSec: startSec ?? 0,
           endSec: endSec ?? startSec ?? 0,
-          hasOffset: startSec !== null || endSec !== null,
+          hasOffset: startSec !== null,
           speaker,
         });
       }
     }
   }
 
-  if (tokens.length === 0) {
-    return extractModelText(json).trim();
-  }
+  if (tokens.length === 0) return extractModelText(json).trim();
 
   const blocks = [];
   let current = null;
 
   for (const tok of tokens) {
     const speakerChanged = current !== null && tok.speaker !== current.speaker;
+    const timingModeChanged = current !== null && tok.hasOffset !== current.hasOffset;
     const durationExceeded =
-      current !== null && tok.startSec - current.startSec >= 25;
+      current !== null && tok.hasOffset && tok.startSec - current.startSec >= 25;
     const wordCapExceeded = current !== null && current.words.length >= 45;
 
-    if (!current || speakerChanged || durationExceeded || wordCapExceeded) {
+    if (!current || speakerChanged || timingModeChanged || durationExceeded || wordCapExceeded) {
       current = {
         startSec: tok.startSec,
         endSec: tok.endSec,
+        hasOffset: tok.hasOffset,
         speaker: tok.speaker,
         words: [tok.word],
       };
       blocks.push(current);
     } else {
-      current.endSec = Math.max(current.endSec, tok.endSec);
+      if (tok.hasOffset) {
+        current.endSec = Math.max(current.endSec, tok.endSec);
+      }
       current.words.push(tok.word);
     }
   }
 
   return blocks
     .map((block) => {
+      const speakerLabel = block.speaker ? ` | ${block.speaker}` : '';
+      if (!block.hasOffset) {
+        return `[${block.speaker || 'بدون توقيت'}] ${block.words.join(' ')}`;
+      }
       const startLabel = formatDuration(Math.floor(block.startSec));
       const endLabel = formatDuration(Math.floor(Math.max(block.startSec, block.endSec)));
-      const header = block.speaker
-        ? `[${startLabel} - ${endLabel} | ${block.speaker}]`
-        : `[${startLabel} - ${endLabel}]`;
-      return `${header} ${block.words.join(' ')}`;
+      return `[${startLabel} - ${endLabel}${speakerLabel}] ${block.words.join(' ')}`;
     })
     .join('\n');
 }
@@ -1171,6 +1173,7 @@ function buildNormalizedLessonFromAnalysis({
   mediaFileName,
   mediaFileSize,
   mediaMimeType,
+  timestampSource = '',
 }) {
   const safeDuration = Math.max(0, Math.round(Number(durationSeconds) || 0));
   const rawClass =
@@ -1196,7 +1199,7 @@ function buildNormalizedLessonFromAnalysis({
   const verifiedStrategies = validateCompassStrategies({
     strategies: analysis?.strategies,
     transcript: rawTranscript,
-    segments: rawSegments,
+    timestampSource,
     durationSeconds: safeDuration,
   });
 
@@ -1428,7 +1431,7 @@ export async function analyzeMedia({
     // Audio Stage 1: gemini-transcribe-1 on v1beta/interactions
     onProgress?.('جارٍ تفريغ الصوت بدقة عالية...', 0.45);
     const useTranscribeBg = hasDuration && numericDuration > BACKGROUND_MEDIA_THRESHOLD_SEC;
-    const enableDiarization = !hasDuration || numericDuration <= DIARIZATION_MAX_DURATION_SEC;
+    const enableDiarization = hasDuration && numericDuration <= DIARIZATION_MAX_DURATION_SEC;
 
     const transcriptionConfig = {
       language_codes: [],
@@ -1530,6 +1533,7 @@ export async function analyzeMedia({
     const lesson = buildNormalizedLessonFromAnalysis({
       analysis,
       rawTranscript,
+      timestampSource: annotatedTranscript,
       titleHint,
       subjectHint,
       sourceType: resolvedSourceType,
