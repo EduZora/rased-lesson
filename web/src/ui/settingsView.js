@@ -412,6 +412,7 @@ export function renderSettingsView(container, app) {
   const keyBadge = container.querySelector('[data-settings-key-badge]');
   const statusEl = container.querySelector('[data-testid="settings-api-status"]');
   const testBtn = container.querySelector('[data-testid="settings-api-test"]');
+  const clearKeyBtn = container.querySelector('[data-testid="settings-api-clear"]');
   const vocabInput = container.querySelector('[data-testid="settings-vocab-input"]');
   const vocabListEl = container.querySelector('[data-settings-vocab-list]');
 
@@ -480,7 +481,7 @@ export function renderSettingsView(container, app) {
     );
   });
 // Clear API Key
-  container.querySelector('[data-testid="settings-api-clear"]')?.addEventListener('click', () => {
+  clearKeyBtn?.addEventListener('click', () => {
     app.clearApiKey();
     keyInput.value = '';
     refreshKeyBadge(false);
@@ -498,6 +499,9 @@ export function renderSettingsView(container, app) {
     }
 
     testBtn.disabled = true;
+    keyInput.disabled = true;
+    if (rememberCheck) rememberCheck.disabled = true;
+    if (clearKeyBtn) clearKeyBtn.disabled = true;
     testBtn.innerHTML = `${icon('loader-circle', 16)}<span>جارٍ اختبار المفتاح…</span>`;
     showApiStatus('جارٍ اختبار المفتاح فعليًا مع Google Gemini. لن يُحفظ إلا إذا نجح الاختبار.', 'info');
 
@@ -539,6 +543,9 @@ export function renderSettingsView(container, app) {
       );
     } finally {
       testBtn.disabled = false;
+      keyInput.disabled = false;
+      if (rememberCheck) rememberCheck.disabled = false;
+      if (clearKeyBtn) clearKeyBtn.disabled = false;
       testBtn.innerHTML = `${icon('shield-check', 16)}<span>اختبار المفتاح وحفظه</span>`;
     }
   });
