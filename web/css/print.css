@@ -1,0 +1,175 @@
+/* «راصد الحصة» — Dedicated Printable RTL Arabic PDF Report Stylesheet */
+
+@page {
+  size: A4 portrait;
+  margin: 14mm;
+}
+
+@media print {
+  html,
+  body {
+    background: #FFFFFF !important;
+    color: #0F172A !important;
+    font-family: 'Tajawal', system-ui, sans-serif !important;
+    font-size: 11pt !important;
+    line-height: 1.55 !important;
+    direction: rtl !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  #app,
+  #modal-root,
+  #toast-root,
+  #sr-status,
+  .skip-link,
+  .print-hidden {
+    display: none !important;
+  }
+
+  #print-mount,
+  .print-only {
+    display: block !important;
+    visibility: visible !important;
+    width: 100% !important;
+    color: #0F172A !important;
+    background: #FFFFFF !important;
+  }
+
+  .print-report {
+    display: flex;
+    flex-direction: column;
+    gap: 14pt;
+  }
+
+  .print-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12pt;
+    padding-block-end: 10pt;
+    border-block-end: 2pt solid #0F766E;
+    break-inside: avoid;
+  }
+
+  .print-brand {
+    font-size: 10pt;
+    font-weight: 700;
+    color: #0F766E;
+    margin-block-end: 3pt;
+  }
+
+  .print-title {
+    font-size: 18pt;
+    font-weight: 700;
+    color: #0F172A;
+    margin: 0;
+  }
+
+  .print-meta-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8pt;
+    break-inside: avoid;
+  }
+
+  .print-meta-cell {
+    padding: 6pt 8pt;
+    border: 0.75pt solid #CBD5E1;
+    border-radius: 6pt;
+    background: #F8FAFC !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .print-meta-label {
+    font-size: 8.5pt;
+    color: #475569;
+  }
+
+  .print-meta-value {
+    font-size: 10.5pt;
+    font-weight: 700;
+    color: #0F172A;
+  }
+
+  .print-section {
+    display: flex;
+    flex-direction: column;
+    gap: 6pt;
+  }
+
+  .print-section-title {
+    font-size: 13pt;
+    font-weight: 700;
+    color: #0F766E;
+    padding-block-end: 3pt;
+    border-block-end: 0.75pt solid #CBD5E1;
+    break-after: avoid;
+  }
+
+  .print-card,
+  .print-strategy,
+  .print-segment {
+    padding: 8pt 10pt;
+    border: 0.75pt solid #CBD5E1;
+    border-radius: 6pt;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .print-quote {
+    margin-block-start: 4pt;
+    padding: 4pt 8pt;
+    border-inline-start: 2.5pt solid #0F766E;
+    background: #F8FAFC !important;
+    font-size: 9.5pt;
+    color: #334155;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .print-original {
+    margin-block-start: 4pt;
+    padding: 4pt 8pt;
+    direction: ltr;
+    text-align: left;
+    font-size: 9.5pt;
+    color: #475569;
+    border-inline-start: 2pt solid #94A3B8;
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 9.5pt;
+  }
+
+  th, td {
+    padding: 5pt 7pt;
+    border: 0.6pt solid #CBD5E1;
+    text-align: start;
+    vertical-align: top;
+  }
+
+  th {
+    background: #EEF2F6 !important;
+    font-weight: 700;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .print-footer {
+    margin-block-start: 8pt;
+    padding-block-start: 6pt;
+    border-block-start: 0.6pt solid #CBD5E1;
+    font-size: 8.5pt;
+    color: #64748B;
+    text-align: center;
+  }
+}

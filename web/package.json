@@ -1,0 +1,11 @@
+{
+  "name": "rased-lesson-web",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "راصد الحصة — تطبيق ويب (PWA) عربي لتحليل الحصص الدراسية بالذكاء الاصطناعي دون خادم خلفي",
+  "scripts": {
+    "test:unit": "node --test tests/unit/*.test.mjs",
+    "serve": "python3 -m http.server 8080"
+  }
+}
