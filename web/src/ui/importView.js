@@ -7,6 +7,7 @@
 
 import { formatDuration, normalizeLesson } from '../models/schema.js';
 import { buildLocalTranscriptLesson } from '../services/localAnalysis.js';
+import { EXTERNAL_ASSISTANTS, buildExternalAnalysisPrompt, normalizeExternalAnalysis } from '../services/providerBridge.js';
 import {
   ANALYSIS_MODEL,
   TRANSCRIBE_MODEL,
@@ -202,6 +203,39 @@ export function renderImportView(container, app) {
               >${escapeHtml(session.pastedText)}</textarea>
               <span class="field-hint">يُستخدم النص كما أدخلته؛ ويمكن للتحليل الأولي المجاني استخراج عبارات وأسئلة حرفية دون افتراض توقيتات أو نتائج غير موجودة.</span>
             </div>
+
+            <section class="card card-muted stack-sm" aria-label="التحليل عبر مساعد خارجي">
+              <div class="stack-sm">
+                <h3 class="card-title">حلّل مجانًا عبر ChatGPT أو Gemini أو Claude</h3>
+                <p class="field-hint">انسخ تعليمات التحليل الموحدة وافتح المساعد الذي تستخدمه. بعد أن يعيد JSON، الصقه هنا؛ وسيحوّل راصد الحصة النتيجة إلى بنيته الموحدة ويتحقق من أرقام البوصلة واقتباسات الدليل.</p>
+              </div>
+              <div class="field">
+                <label class="field-label" for="external-assistant-provider">اختر المساعد</label>
+                <select id="external-assistant-provider" class="select">
+                  <option value="chatgpt">ChatGPT</option>
+                  <option value="gemini">Gemini</option>
+                  <option value="claude">Claude</option>
+                </select>
+              </div>
+              <div class="row-wrap">
+                <button type="button" class="btn btn-secondary" id="external-assistant-open">
+                  ${icon('external-link', 16)}
+                  <span>نسخ الطلب وفتح المساعد</span>
+                </button>
+              </div>
+              <textarea id="external-assistant-prompt" class="textarea hidden" readonly rows="8" aria-label="تعليمات التحليل الجاهزة للنسخ"></textarea>
+              <div class="field">
+                <label class="field-label" for="external-assistant-response">الصق نتيجة المساعد (JSON)</label>
+                <textarea id="external-assistant-response" class="textarea" rows="7" dir="auto" placeholder="الصق هنا كائن JSON الذي أعاده ChatGPT أو Gemini أو Claude..."></textarea>
+              </div>
+              <div class="row-wrap">
+                <button type="button" class="btn btn-primary" id="external-assistant-import">
+                  ${icon('check-circle', 16)}
+                  <span>اعتماد النتيجة في راصد الحصة</span>
+                </button>
+              </div>
+              <div id="external-assistant-status" class="field-hint" role="status" aria-live="polite"></div>
+            </section>
           </div>
 
           <!-- Progress Card -->
@@ -376,6 +410,12 @@ export function renderImportView(container, app) {
   const cancelBtn = container.querySelector('#import-cancel-btn');
   const analyzeBtn = container.querySelector('#import-analyze-btn');
   const demoBtn = container.querySelector('#import-demo-btn');
+  const externalProvider = container.querySelector('#external-assistant-provider');
+  const externalOpenBtn = container.querySelector('#external-assistant-open');
+  const externalPrompt = container.querySelector('#external-assistant-prompt');
+  const externalResponse = container.querySelector('#external-assistant-response');
+  const externalImportBtn = container.querySelector('#external-assistant-import');
+  const externalStatus = container.querySelector('#external-assistant-status');
 
   function revokePreviewUrl() {
     if (session.previewUrl) {
@@ -908,6 +948,59 @@ export function renderImportView(container, app) {
 
   analyzeBtn?.addEventListener('click', () => runRealAnalysis());
   demoBtn?.addEventListener('click', () => runDemoAnalysis());
+
+  externalOpenBtn?.addEventListener('click', async () => {
+    syncFormInputs();
+    try {
+      const key = externalProvider?.value || 'chatgpt';
+      const assistant = EXTERNAL_ASSISTANTS[key] || EXTERNAL_ASSISTANTS.chatgpt;
+      const prompt = buildExternalAnalysisPrompt({
+        transcript: session.pastedText,
+        titleHint: session.titleHint,
+        subjectHint: session.subjectHint,
+      });
+      if (externalPrompt) {
+        externalPrompt.value = prompt;
+        externalPrompt.classList.remove('hidden');
+      }
+      window.open(assistant.url, '_blank', 'noopener,noreferrer');
+      try {
+        await navigator.clipboard.writeText(prompt);
+        if (externalStatus) externalStatus.textContent = `نُسخت التعليمات الموحدة. الصقها في ${assistant.label}، ثم أعد JSON والصقه في الحقل أدناه.`;
+        app.showToast(`تم نسخ تعليمات التحليل لفتح ${assistant.label}.`, 'success');
+      } catch (_clipboardError) {
+        externalPrompt?.focus();
+        externalPrompt?.select();
+        if (externalStatus) externalStatus.textContent = 'تعذّر النسخ التلقائي؛ تم إظهار التعليمات. انسخها يدويًا ثم الصقها في المساعد.';
+      }
+    } catch (err) {
+      if (externalStatus) externalStatus.textContent = err?.message || 'أدخل التفريغ الفعلي أولًا.';
+    }
+  });
+
+  externalImportBtn?.addEventListener('click', async () => {
+    if (session.isAnalyzing) return;
+    syncFormInputs();
+    try {
+      const providerKey = externalProvider?.value || 'chatgpt';
+      const assistant = EXTERNAL_ASSISTANTS[providerKey] || EXTERNAL_ASSISTANTS.chatgpt;
+      const lesson = normalizeExternalAnalysis({
+        response: externalResponse?.value || '',
+        transcript: session.pastedText,
+        titleHint: session.titleHint,
+        subjectHint: session.subjectHint,
+        provider: assistant.label,
+      });
+      externalImportBtn.disabled = true;
+      const saved = await persistLessonWithOptionalMedia(lesson, null);
+      app.showToast(`تم اعتماد نتيجة ${assistant.label} بعد توحيدها والتحقق من الشواهد.`, 'success');
+      app.navigate('detail', { id: saved.id });
+    } catch (err) {
+      if (externalStatus) externalStatus.textContent = err?.message || 'تعذّر اعتماد نتيجة المساعد.';
+    } finally {
+      if (externalImportBtn) externalImportBtn.disabled = false;
+    }
+  });
 
   // Initial render sync
   updateWordCount();
