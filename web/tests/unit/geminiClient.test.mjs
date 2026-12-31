@@ -1013,6 +1013,26 @@ describe('extractAnnotatedTranscript & Stage 2 durationSeconds hints', () => {
     assert.ok(annotated.includes('[00:03 - 00:03 | المتحدث 2] Hello'));
   });
 
+  it('does not manufacture a timestamp when word_info annotations have no source offsets', () => {
+    const sentence = 'Students discuss their evidence.';
+    const annotated = extractAnnotatedTranscript({
+      steps: [{
+        type: 'model_output',
+        content: [{
+          type: 'text',
+          text: sentence,
+          annotations: [{
+            type: 'word_info',
+            text: sentence,
+            speaker: 'spk:0',
+          }],
+        }],
+      }],
+    });
+    assert.equal(annotated, '[المتحدث 1] Students discuss their evidence.');
+    assert.equal(/^\\[\\d{1,2}:\\d{2}/.test(annotated), false);
+  });
+
   it('passes annotated word_info transcript and durationSeconds into Stage 2 prompt', async () => {
     let stage2Prompt = '';
     const lesson = await analyzeMedia({
