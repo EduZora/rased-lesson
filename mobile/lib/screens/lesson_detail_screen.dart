@@ -1564,6 +1564,29 @@ class _LessonDetailScreenState extends State<LessonDetailScreen>
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
       children: [
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  Icons.info_outline_rounded,
+                  size: 19,
+                  color: colorScheme.primary,
+                ),
+                const SizedBox(width: 9),
+                Expanded(
+                  child: Text(
+                    'الرصد الآلي قرينة أولية: راجع تسلسل خطوات الاستراتيجية وسياق التفاعل داخل الحصة قبل اعتمادها في التقييم الإشرافي. مستوى الثقة تقدير يقدمه النموذج وليس نسبة دقة إحصائية.',
+                    style: theme.textTheme.bodySmall?.copyWith(height: 1.5),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 10),
         // Summary metrics card
         Card(
           child: Padding(
@@ -1596,7 +1619,7 @@ class _LessonDetailScreenState extends State<LessonDetailScreen>
                 ),
                 Expanded(
                   child: _StrategyStatItem(
-                    label: 'ثقة مرتفعة',
+                    label: 'تقدير مرتفع من النموذج',
                     value: '$highConfidenceCount',
                     color: const Color(0xFF059669),
                   ),
@@ -2036,7 +2059,6 @@ class _StrategyCard extends StatelessWidget {
     final catColor = AppTheme.categoryColor(strategy.category);
     final catFg = isDark ? Color.lerp(catColor, Colors.white, 0.30)! : catColor;
     final confColor = AppTheme.confidenceColor(strategy.confidence);
-    final confPercent = (strategy.confidence.score * 100).round();
 
     return Card(
       clipBehavior: Clip.antiAlias,
@@ -2117,39 +2139,19 @@ class _StrategyCard extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 8),
-                ConfidenceBadge(confidence: strategy.confidence),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Text(
-                  'مؤشر الثقة',
-                  style: theme.textTheme.labelMedium,
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: ClipRRect(
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: confColor.withValues(alpha: isDark ? 0.22 : 0.11),
                     borderRadius: BorderRadius.circular(999),
-                    child: LinearProgressIndicator(
-                      value: strategy.confidence.score,
-                      minHeight: 6,
-                      backgroundColor: colorScheme.surfaceContainerHighest,
-                      valueColor: AlwaysStoppedAnimation<Color>(
-                        isDark
-                            ? Color.lerp(confColor, Colors.white, 0.22)!
-                            : confColor,
-                      ),
-                    ),
                   ),
-                ),
-                const SizedBox(width: 8),
-                Directionality(
-                  textDirection: TextDirection.ltr,
                   child: Text(
-                    '$confPercent%',
-                    style: theme.textTheme.labelMedium?.copyWith(
+                    'تقدير النموذج: ${strategy.confidence.labelAr}',
+                    style: TextStyle(
+                      fontFamily: AppTheme.fontFamily,
+                      fontSize: 11,
                       fontWeight: FontWeight.w700,
+                      color: isDark ? Color.lerp(confColor, Colors.white, 0.3)! : confColor,
                     ),
                   ),
                 ),
