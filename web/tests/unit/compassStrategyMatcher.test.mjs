@@ -27,12 +27,7 @@ describe('Bousla compass strategy catalogue and evidence validation', () => {
     const accepted = validateCompassStrategies({
       transcript,
       durationSeconds: 90,
-      segments: [{
-        startTime: '00:12',
-        endTime: '00:25',
-        originalText: transcript,
-        arabicText: 'فكروا بمفردكم، ثم زاوجوا مع زميلكم، وبعدها شاركوا أفكاركم مع الجميع.',
-      }],
+      timestampSource: '[00:12 - 00:25] Think independently, pair with a classmate, then share your ideas with everyone.',
       strategies: [{
         compassId: 1,
         name: 'اسم غير موثوق من النموذج',
@@ -48,7 +43,7 @@ describe('Bousla compass strategy catalogue and evidence validation', () => {
     assert.equal(accepted[0].compassId, 1);
     assert.equal(accepted[0].name, 'فكّر، زاوج، شارك');
     assert.equal(accepted[0].category, 'التفكير والتحليل');
-    assert.equal(accepted[0].timestamp, '00:12', 'Use the evidence segment timestamp, not a guessed timestamp.');
+    assert.equal(accepted[0].timestamp, '00:12', 'Use only the word-info-backed timestamp source.');
   });
 
   it('rejects unknown IDs, absent quotes, and quotes too short to verify', () => {
@@ -63,13 +58,13 @@ describe('Bousla compass strategy catalogue and evidence validation', () => {
     assert.deepEqual(accepted, []);
   });
 
-  it('does not invent a timestamp when neither evidence segment nor model time is valid', () => {
+  it('ignores model-generated timestamps when no word-info timestamp source exists', () => {
     const accepted = validateCompassStrategies({
       transcript: 'Think independently, pair with a classmate, then share your ideas with everyone.',
       strategies: [{
         compassId: 1,
         evidenceQuote: 'Think independently, pair with a classmate, then share your ideas with everyone.',
-        timestamp: 'not-a-time',
+        timestamp: '00:12',
         confidence: 'medium',
       }],
     });
