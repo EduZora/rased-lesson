@@ -264,7 +264,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         const Spacer(),
                         if (widget.settings.hasApiKey)
                           TextButton.icon(
-                            onPressed: _clearApiKey,
+                            onPressed: _isTestingKey ? null : _clearApiKey,
                             icon: const Icon(Icons.delete_outline_rounded, size: 17),
                             label: const Text('مسح'),
                           ),
@@ -275,6 +275,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       textDirection: TextDirection.ltr,
                       child: TextField(
                         controller: _apiKeyController,
+                        enabled: !_isTestingKey,
                         obscureText: _obscureKey,
                         autocorrect: false,
                         enableSuggestions: false,
