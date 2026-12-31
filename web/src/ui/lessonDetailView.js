@@ -1901,9 +1901,11 @@ export function renderLessonDetailView(container, app) {
     } else if (session.strategySort === 'name') {
       filtered.sort((a, b) => String(a.name).localeCompare(String(b.name), 'ar'));
     } else {
-      filtered.sort(
-        (a, b) => parseTimestampToSeconds(a.timestamp) - parseTimestampToSeconds(b.timestamp)
-      );
+      filtered.sort((a, b) => {
+        const aTime = a.timestamp ? parseTimestampToSeconds(a.timestamp) : Number.MAX_SAFE_INTEGER;
+        const bTime = b.timestamp ? parseTimestampToSeconds(b.timestamp) : Number.MAX_SAFE_INTEGER;
+        return aTime - bTime;
+      });
     }
 
     if (strategies.length === 0) {
