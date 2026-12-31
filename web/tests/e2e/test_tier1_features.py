@@ -207,16 +207,13 @@ class Tier1FeaturesTest(E2ETestCase):
             self.assertGreater(box["width"], 100)
             self.assertGreater(box["height"], 40)
 
-        with self.subTest("demo_simulate_creates_and_opens_lesson"):
+        with self.subTest("simulation_is_not_mistaken_for_a_real_recording"):
             page.get_by_test_id("rec-demo-simulate").click()
             expect(page.locator("#view-root .badge-mode-demo", has_text="محاكاة تجريبية")).to_be_visible(timeout=12_000)
             analyze_btn = page.get_by_test_id("rec-analyze")
             expect(analyze_btn).to_be_visible(timeout=12_000)
-            analyze_btn.click()
-            demo_btn = page.get_by_test_id("import-demo-btn")
-            expect(demo_btn).to_be_visible(timeout=12_000)
-            demo_btn.click()
-            self.wait_for_detail_loaded()
+            self.assertTrue(analyze_btn.is_disabled())
+            self.assertEqual(page.get_by_test_id("rec-save-draft").is_disabled(), True)
 
         self.save_screenshot("tier1_f04_record")
         self.assert_no_runtime_errors()
@@ -340,12 +337,16 @@ class Tier1FeaturesTest(E2ETestCase):
             self.assertEqual(len(helium_reqs), 1)
             self.assertIn("/v1/interactions", helium_reqs[0].url)
 
-        with self.subTest("demo_mode_without_api_calls"):
+        with self.subTest("local_analysis_uses_only_supplied_transcript"):
             self.gemini.reset_requests()
             self.nav("import")
+            page.get_by_test_id("import-tab-text").click()
+            transcript = "فكّر بمفردك في السؤال، ثم زاوج زميلك، وبعد ذلك شارك الفكرة مع الجميع."
+            page.get_by_test_id("import-text-area").fill(transcript)
             page.get_by_test_id("import-demo-btn").click()
             self.wait_for_detail_loaded()
             self.assertEqual(len(self.gemini.recorded), 0)
+            self.assertIn(transcript, page.get_by_test_id("detail-tab-transcript").inner_text())
 
         self.assert_no_runtime_errors()
 
