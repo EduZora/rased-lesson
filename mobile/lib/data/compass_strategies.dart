@@ -1259,4 +1259,4 @@ CompassStrategy? compassStrategyForId(int id) {
 }
 
 String compassStrategyCatalogPrompt() =>
-    compassStrategies.map((strategy) => strategy.promptLine).join('\\n');
+    compassStrategies.map((strategy) => strategy.promptLine).join('\n');
