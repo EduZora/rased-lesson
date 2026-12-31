@@ -1,7 +1,4 @@
-import {
-  COMPASS_STRATEGIES,
-  getCompassStrategyById,
-} from '../data/compassStrategies.js';
+import { getCompassStrategyById } from '../data/compassStrategies.js';
 
 const CONFIDENCE = new Set(['high', 'medium', 'low']);
 
@@ -34,22 +31,31 @@ function withinDuration(timestamp, durationSeconds) {
   return duration > 0 && seconds > duration ? '' : String(timestamp).trim();
 }
 
+function findVerifiedTimestamp(timestampSource, normalizedQuote, durationSeconds) {
+  const headerPattern =
+    /^\[((?:\d{1,2}:)?\d{1,2}:\d{2})\s*-\s*(?:\d{1,2}:)?\d{1,2}:\d{2}(?:\s*\|[^\]]*)?\]\s*(.*)$/;
+  for (const line of String(timestampSource || '').split(/\r?\n/)) {
+    const match = line.trim().match(headerPattern);
+    if (!match) continue;
+    if (!normalizeEvidenceText(match[2]).includes(normalizedQuote)) continue;
+    const validated = withinDuration(match[1], durationSeconds);
+    if (validated) return validated;
+  }
+  return '';
+}
+
 /**
  * Accepts only catalogue IDs backed by a verbatim transcript quote.
- * Canonical names and category labels always come from the Bousla catalogue.
+ * Canonical labels come from Bousla; timing is accepted only from word_info blocks.
  */
 export function validateCompassStrategies({
   strategies,
   transcript = '',
-  segments = [],
+  timestampSource = '',
   durationSeconds = 0,
 }) {
   if (!Array.isArray(strategies)) return [];
   const transcriptText = normalizeEvidenceText(transcript);
-  const normalizedSegments = (Array.isArray(segments) ? segments : []).map((segment) => ({
-    source: normalizeEvidenceText(segment?.originalText || segment?.arabicText || ''),
-    timestamp: String(segment?.startTime || '').trim(),
-  }));
   const seen = new Set();
   const accepted = [];
 
@@ -62,11 +68,12 @@ export function validateCompassStrategies({
     const normalizedQuote = normalizeEvidenceText(evidenceQuote);
     if (normalizedQuote.length < 8 || !transcriptText.includes(normalizedQuote)) continue;
 
-    const segment = normalizedSegments.find((item) => item.source.includes(normalizedQuote));
-    const timestamp =
-      withinDuration(segment?.timestamp, durationSeconds) ||
-      withinDuration(raw.timestamp, durationSeconds);
-    const dedupeKey = `${compass.id}| ${normalizedQuote}|${timestamp}`;
+    const timestamp = findVerifiedTimestamp(
+      timestampSource,
+      normalizedQuote,
+      durationSeconds
+    );
+    const dedupeKey = `${compass.id}|${normalizedQuote}|${timestamp}`;
     if (seen.has(dedupeKey)) continue;
     seen.add(dedupeKey);
 
@@ -88,8 +95,4 @@ export function validateCompassStrategies({
     const bTime = parseStrategyTimestamp(b.timestamp) ?? Number.MAX_SAFE_INTEGER;
     return aTime - bTime || a.compassId - b.compassId;
   });
-}
-
-export function buildCompassSchemaIdEnum() {
-  return COMPASS_STRATEGIES.map((strategy) => strategy.id);
 }
