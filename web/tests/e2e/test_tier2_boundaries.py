@@ -298,7 +298,7 @@ class Tier2BoundariesTest(E2ETestCase):
 
         self.nav("import")
         page.get_by_test_id("import-tab-text").click()
-        large_transcript = "\\n".join(
+        large_transcript = "\n".join(
             [f"Original bilingual segment {i + 1}: detailed classroom explanation marker LARGE_SEG_{i + 1:02d}." for i in range(12)]
             + [f"strategy evidence marker {i + 1} for the classroom review." for i in range(5)]
         )
