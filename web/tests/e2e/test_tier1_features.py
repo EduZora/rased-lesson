@@ -795,11 +795,33 @@ class Tier1FeaturesTest(E2ETestCase):
         with self.subTest("api_key_empty_by_default"):
             self.assertEqual(page.get_by_test_id("settings-api-key").input_value(), "")
 
-        with self.subTest("save_and_clear_api_key"):
+        with self.subTest("invalid_key_is_not_saved"):
             key_input = page.get_by_test_id("settings-api-key")
-            key_input.fill("AIzaLocalSaveTestKey000000000000000")
-            page.get_by_test_id("settings-api-save").click()
-            page.wait_for_timeout(150)
+            invalid_key = "AIzaDefinitelyInvalidKey000000000000"
+            self.gemini.set_mode("err_401")
+            key_input.fill(invalid_key)
+            page.get_by_test_id("settings-api-test").click()
+            expect(page.get_by_test_id("settings-api-status")).to_contain_text(
+                "لم يتم حفظ", timeout=12_000
+            )
+            stored = page.evaluate(
+                "() => ({session: sessionStorage.getItem('rased_api_key_session'), "
+                "local: JSON.parse(localStorage.getItem('rased_settings_v1') || '{}').apiKey || ''})"
+            )
+            self.assertNotIn(invalid_key, str(stored))
+
+        with self.subTest("valid_key_is_tested_then_saved_and_cleared"):
+            valid_key = "AIzaValidAfterMockGeminiTest000000000"
+            self.gemini.set_mode("test_key_ok")
+            key_input.fill(valid_key)
+            page.get_by_test_id("settings-api-test").click()
+            expect(page.get_by_test_id("settings-api-status")).to_contain_text(
+                "نجح الاختبار وتم حفظ المفتاح", timeout=12_000
+            )
+            stored = page.evaluate(
+                "() => sessionStorage.getItem('rased_api_key_session')"
+            )
+            self.assertEqual(stored, valid_key)
             page.get_by_test_id("settings-api-clear").click()
             page.wait_for_timeout(150)
             self.assertEqual(key_input.input_value(), "")
