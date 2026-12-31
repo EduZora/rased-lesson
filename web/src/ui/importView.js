@@ -708,6 +708,11 @@ export function renderImportView(container, app) {
 
   async function handleSelectedFile(file) {
     if (!file) return;
+    session.youtubeUrl = '';
+    session.youtubeVideoId = '';
+    if (youtubeInput) youtubeInput.value = '';
+    if (youtubePlayer) youtubePlayer.innerHTML = '';
+    youtubeOpenLink?.classList.add('hidden');
     renderError('');
     const check = validateMediaFile(file);
     if (!check.ok) {
@@ -783,6 +788,11 @@ export function renderImportView(container, app) {
     if (textArea) session.pastedText = textArea.value;
     if (titleInput) session.titleHint = titleInput.value;
     if (subjectInput) session.subjectHint = subjectInput.value;
+    if (youtubeInput && session.tab === 'youtube') {
+      const parsed = parseYouTubeUrl(youtubeInput.value);
+      session.youtubeUrl = parsed?.canonicalUrl || '';
+      session.youtubeVideoId = parsed?.videoId || '';
+    }
   }
 
   async function runRealAnalysis() {
@@ -860,7 +870,7 @@ export function renderImportView(container, app) {
 
       if (!session.mounted) return;
       updateProgress('جارٍ حفظ الحصة محليًا…', 0.98);
-      const sourceMedia = session.selectedMedia;
+      const sourceMedia = session.youtubeVideoId ? null : session.selectedMedia;
       lesson = normalizeLesson({
         ...lesson,
         sourceType: session.youtubeVideoId ? 'youtubeVideo' : (sourceMedia?.sourceType || lesson.sourceType),
@@ -902,7 +912,7 @@ export function renderImportView(container, app) {
     renderError('');
 
     const isText = session.tab === 'text';
-    const media = session.selectedMedia;
+    const media = session.youtubeVideoId ? null : session.selectedMedia;
     const transcript = String(session.pastedText || '').trim();
     if (!transcript) {
       renderError(
@@ -993,6 +1003,9 @@ export function renderImportView(container, app) {
     }
     session.youtubeUrl = parsed.canonicalUrl;
     session.youtubeVideoId = parsed.videoId;
+    session.selectedMedia = null;
+    if (fileInput) fileInput.value = '';
+    renderFilePreview();
     if (youtubeInput) youtubeInput.value = parsed.canonicalUrl;
     if (youtubeOpenLink) {
       youtubeOpenLink.href = parsed.canonicalUrl;
@@ -1012,9 +1025,14 @@ export function renderImportView(container, app) {
     updatePipelinePreview();
   });
 
-  youtubeInput?.addEventListener('change', () => {
-    session.youtubeUrl = youtubeInput.value.trim();
-    session.youtubeVideoId = parseYouTubeUrl(session.youtubeUrl)?.videoId || '';
+  youtubeInput?.addEventListener('input', () => {
+    const parsed = parseYouTubeUrl(youtubeInput.value);
+    session.youtubeUrl = parsed?.canonicalUrl || '';
+    session.youtubeVideoId = parsed?.videoId || '';
+    if (!parsed) {
+      if (youtubePlayer) youtubePlayer.innerHTML = '';
+      youtubeOpenLink?.classList.add('hidden');
+    }
   });
 
   fileInput?.addEventListener('change', () => {
