@@ -374,6 +374,7 @@ class Tier1FeaturesTest(E2ETestCase):
 
         with self.subTest("local_analysis_uses_only_supplied_transcript"):
             self.gemini.reset_requests()
+            self.nav("home")
             self.nav("import")
             page.get_by_test_id("import-tab-text").click()
             transcript = "فكّر بمفردك في السؤال، ثم زاوج زميلك، وبعد ذلك شارك الفكرة مع الجميع."
