@@ -18,7 +18,7 @@ class Tier3CrossFeatureTest(E2ETestCase):
     def test_demo_record_edit_all_metadata_and_persist_reload(self) -> None:
         """Record demo simulation -> check homework & objectives -> rate 5 -> notes -> reload."""
         page = self.open_app()
-        self.create_demo_lesson_from_recorder()
+        self.open_first_lesson()
         lesson_title = page.get_by_test_id("detail-title").inner_text().strip()
 
         # Check homework
