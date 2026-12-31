@@ -148,7 +148,7 @@ export function renderSettingsView(container, app) {
           <span class="switch-track"><span class="switch-thumb"></span></span>
           <span class="stack-sm" style="gap: 0;">
             <span class="font-bold" style="font-size: var(--text-sm);">تذكّر المفتاح على هذا الجهاز</span>
-            <span class="text-subtle" style="font-size: var(--text-xs);">عند التعطيل يُحفظ المفتاح لهذه الجلسة فقط (sessionStorage) ويُمسح عند إغلاق المتصفح.</span>
+            <span class="text-subtle" style="font-size: var(--text-xs);">الخيار غير مفعّل افتراضياً: يُحفظ المفتاح في sessionStorage لهذه الجلسة فقط، ثم يزول عند إغلاق المتصفح.</span>
           </span>
         </label>
 
@@ -179,10 +179,11 @@ export function renderSettingsView(container, app) {
           <div class="stack-sm" style="gap: 4px;">
             <strong>إرشادات الأمان والتفعيل المهمة:</strong>
             <ul style="margin: 0; padding-inline-start: 1.2rem; display: flex; flex-direction: column; gap: 3px;">
-              <li>يبقى مفتاحك محلياً داخل متصفحك فقط ولا يُرسل إلى أي خادم وسيط أو داخل ملفات التصدير والنسخ الاحتياطي.</li>
+              <li>يُرسل المفتاح مباشرةً إلى Gemini من المتصفح، ولا يمر بخادم وسيط تابع للتطبيق ولا يُضمّن في النسخ الاحتياطية.</li>
+              <li>sessionStorage ليس مخزناً مشفراً؛ أما تفعيل «تذكّر المفتاح» فيحفظه في localStorage غير المشفّر، ويمكن لأي JavaScript يعمل على النطاق نفسه قراءته. استخدمه على جهاز موثوق فقط.</li>
               <li>يُنصح بتقييد المفتاح لواجهة <strong>Gemini API</strong> فقط داخل إعدادات Google AI Studio.</li>
               <li>قد يستغرق المفتاح الجديد نحو <strong>دقيقة واحدة</strong> بعد إنشائه ليبدأ بالعمل.</li>
-              <li>على الأجهزة المشتركة أو في المختبرات، عطّل خيار «تذكّر المفتاح على هذا الجهاز» وامسحه بعد الانتهاء.</li>
+              <li>على الأجهزة المشتركة أو في المختبرات، اترك خيار التذكّر معطلاً وامسح المفتاح بعد الانتهاء. قيّد المفتاح في Google AI Studio، ولا تضعه في ملفات المشروع أو GitHub.</li>
             </ul>
           </div>
         </div>
