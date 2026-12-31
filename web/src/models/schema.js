@@ -261,8 +261,14 @@ function normalizeStrategy(rawStrategy) {
     name: asString(s.name || s.title).trim(),
     category: asString(s.category || 'استراتيجيات التعلّم النشط').trim(),
     description: asString(s.description || s.desc).trim(),
+    compassId: Number.isInteger(Number(s.compassId)) && Number(s.compassId) >= 1 && Number(s.compassId) <= 122
+      ? Number(s.compassId)
+      : null,
+    english: asString(s.english).trim(),
+    categoryKey: asString(s.categoryKey).trim(),
     evidenceQuote: asString(s.evidenceQuote || s.quote || s.evidence).trim(),
-    timestamp: asString(s.timestamp || s.time || '00:00').trim() || '00:00',
+    // Empty means no reliable timestamp is available; never invent 00:00.
+    timestamp: asString(s.timestamp || s.time).trim(),
     confidence: normalizeConfidence(s.confidence),
   };
 }
@@ -389,7 +395,7 @@ export function normalizeSettings(raw) {
 
   return {
     apiKey: asString(src.apiKey).trim(),
-    rememberApiKey: typeof src.rememberApiKey === 'boolean' ? src.rememberApiKey : true,
+    rememberApiKey: typeof src.rememberApiKey === 'boolean' ? src.rememberApiKey : false,
     transcriptionMode: normalizeTranscriptionMode(src.transcriptionMode),
     translateToArabic:
       typeof src.translateToArabic === 'boolean' ? src.translateToArabic : true,
