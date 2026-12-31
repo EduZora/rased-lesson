@@ -789,8 +789,9 @@ class Tier1FeaturesTest(E2ETestCase):
 
     # ------------------------------------------------------------------ F15
     def test_f15_settings_and_privacy_controls(self) -> None:
-        """F15: Empty default key, save, remember toggle, clear, theme modes & vocab."""
+        """F15: Empty default key, verify-before-save gate, remember toggle, clear, theme modes & vocab."""
         page = self.open_app()
+        previous_console_policy = self.allow_console_errors
         self.nav("settings")
 
         with self.subTest("api_key_empty_by_default"):
@@ -799,6 +800,7 @@ class Tier1FeaturesTest(E2ETestCase):
         with self.subTest("invalid_key_is_not_saved"):
             key_input = page.get_by_test_id("settings-api-key")
             invalid_key = "AIzaDefinitelyInvalidKey000000000000"
+            self.allow_console_errors = True  # The expected mock 401 is surfaced by Chromium as a resource error.
             self.gemini.set_mode("err_401")
             key_input.fill(invalid_key)
             page.get_by_test_id("settings-api-test").click()
@@ -810,6 +812,7 @@ class Tier1FeaturesTest(E2ETestCase):
                 "local: JSON.parse(localStorage.getItem('rased_settings_v1') || '{}').apiKey || ''})"
             )
             self.assertNotIn(invalid_key, str(stored))
+            self.allow_console_errors = previous_console_policy
 
         with self.subTest("valid_key_is_tested_then_saved_and_cleared"):
             valid_key = "AIzaValidAfterMockGeminiTest000000000"
