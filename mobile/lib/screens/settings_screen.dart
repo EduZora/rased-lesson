@@ -56,35 +56,204 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _saveApiKey() async {
     final trimmed = _apiKeyController.text.trim();
-    await widget.onSettingsChanged(widget.settings.copyWith(apiKey: trimmed));
-    if (!mounted) return;
-    setState(() {
-      _testSuccess = null;
-      _testMessage = null;
-    });
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          trimmed.isEmpty
-              ? 'تم حذف مفتاح Gemini API.'
-              : 'تم حفظ مفتاح Gemini API بأمان على جهازك.',
+    try {
+      await widget.onSettingsChanged(widget.settings.copyWith(apiKey: trimmed));
+      if (!mounted) return;
+      setState(() {
+        _testSuccess = null;
+        _testMessage = null;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            trimmed.isEmpty
+                ? 'تم حذف مفتاح Gemini API.'
+                : 'تم حفظ مفتاح Gemini API في التخزين الآمن على جهازك.',
+          ),
         ),
-      ),
-    );
+      );
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _testSuccess = false;
+        _testMessage = 'تعذّر حفظ المفتاح في التخزين الآمن. لم يُحفظ في مساحة تخزين عادية.';
+      });
+    }
   }
 
   Future<void> _clearApiKey() async {
-    _apiKeyController.clear();
-    await widget.onSettingsChanged(widget.settings.copyWith(apiKey: ''));
-    if (!mounted) return;
+    try {
+      await widget.onSettingsChanged(widget.settings.copyWith(apiKey: ''));
+      if (!mounted) return;
+      _apiKeyController.clear();
+      setState(() {
+        _testSuccess = null;
+        _testMessage = null;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تم مسح مفتاح Gemini API.')),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _testSuccess = false;
+        _testMessage = 'تعذّر تأكيد حذف المفتاح من التخزين الآمن. تحقق من إعدادات الجهاز.';
+      });
+    }
+  }
+
+
+  Future<void> _testApiKey() async {
+    final candidate = _apiKeyController.text.trim();
+    if (candidate.isEmpty) {
+      setState(() {
+        _testSuccess = false;
+        _testMessage = 'يرجى إدخال مفتاح Gemini API أولاً.';
+      });
+      return;
+    }
+
     setState(() {
+      _isTestingKey = true;
       _testSuccess = null;
       _testMessage = null;
     });
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('تم مسح مفتاح Gemini API.')),
-    );
+
+    try {
+      await widget.geminiService.testApiKey(candidate);
+      if (candidate != widget.settings.apiKey.trim()) {
+        await widget.onSettingsChanged(
+          widget.settings.copyWith(apiKey: candidate),
+        );
+      }
+      if (!mounted) return;
+      setState(() {
+        _testSuccess = true;
+        _testMessage = 'الاتصال ناجح! مفتاح Gemini API صالح وجاهز للاستخدام.';
+      });
+    } on GeminiApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _testSuccess = false;
+        _testMessage = e.messageAr;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _testSuccess = false;
+        _testMessage = 'تعذر التحقق من الاتصال. تأكد من اتصالك بالإنترنت ومن صحة المفتاح.';
+      });
+    } finally {
+      if (mounted) {
+        setState(() => _isTestingKey = false);
+      }
+    }
   }
+
+import 'package:material_ui/material_ui.dart';
+
+import '../models/app_settings.dart';
+import '../models/enums.dart';
+import '../services/gemini_service.dart';
+import '../theme/app_theme.dart';
+
+class SettingsScreen extends StatefulWidget {
+  const SettingsScreen({
+    super.key,
+    required this.settings,
+    required this.geminiService,
+    required this.onSettingsChanged,
+    required this.onRestoreSamples,
+  });
+
+  final AppSettings settings;
+  final GeminiService geminiService;
+  final Future<void> Function(AppSettings settings) onSettingsChanged;
+  final Future<int> Function() onRestoreSamples;
+
+  @override
+  State<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends State<SettingsScreen> {
+  late final TextEditingController _apiKeyController;
+  final TextEditingController _vocabController = TextEditingController();
+
+  bool _obscureKey = true;
+  bool _isTestingKey = false;
+  bool? _testSuccess;
+  String? _testMessage;
+
+  @override
+  void initState() {
+    super.initState();
+    _apiKeyController = TextEditingController(text: widget.settings.apiKey);
+  }
+
+  @override
+  void didUpdateWidget(covariant SettingsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.settings.apiKey != widget.settings.apiKey &&
+        _apiKeyController.text.trim() != widget.settings.apiKey.trim()) {
+      _apiKeyController.text = widget.settings.apiKey;
+    }
+  }
+
+  @override
+  void dispose() {
+    _apiKeyController.dispose();
+    _vocabController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _saveApiKey() async {
+    final trimmed = _apiKeyController.text.trim();
+    try {
+      await widget.onSettingsChanged(widget.settings.copyWith(apiKey: trimmed));
+      if (!mounted) return;
+      setState(() {
+        _testSuccess = null;
+        _testMessage = null;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            trimmed.isEmpty
+                ? 'تم حذف مفتاح Gemini API.'
+                : 'تم حفظ مفتاح Gemini API في التخزين الآمن على جهازك.',
+          ),
+        ),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _testSuccess = false;
+        _testMessage = 'تعذّر حفظ المفتاح في التخزين الآمن. لم يُحفظ في مساحة تخزين عادية.';
+      });
+    }
+  }
+
+  Future<void> _clearApiKey() async {
+    try {
+      await widget.onSettingsChanged(widget.settings.copyWith(apiKey: ''));
+      if (!mounted) return;
+      _apiKeyController.clear();
+      setState(() {
+        _testSuccess = null;
+        _testMessage = null;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تم مسح مفتاح Gemini API.')),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _testSuccess = false;
+        _testMessage = 'تعذّر تأكيد حذف المفتاح من التخزين الآمن. تحقق من إعدادات الجهاز.';
+      });
+    }
+  }
+
 
   Future<void> _testApiKey() async {
     final candidate = _apiKeyController.text.trim();
