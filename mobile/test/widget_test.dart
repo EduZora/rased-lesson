@@ -112,7 +112,9 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('اختبار الاتصال'), findsOneWidget);
+    expect(find.text('اختبار المفتاح وحفظه'), findsOneWidget);
+    expect(find.text('حفظ المفتاح'), findsNothing);
+    expect(find.text('اختبار الاتصال'), findsNothing);
     final settingsList = find.byType(ListView).last;
     await tester.drag(settingsList, const Offset(0, -600));
     await tester.pumpAndSettle();
