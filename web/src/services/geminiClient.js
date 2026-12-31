@@ -1557,11 +1557,139 @@ export async function analyzeMedia({
 }
 
 /**
- * Analyzes a pasted raw transcript directly via `gemini-helium` on `POST /v1/interactions`.
+ * Uploads an audio file and returns its transcript without running pedagogical analysis.
+ * The remote file is deleted after transcription; the caller can review/correct the
+ * returned text before passing it to analyzeTranscriptText.
+ */
+export async function transcribeMedia({
+  apiKey,
+  blob,
+  fileName = 'lesson-audio',
+  mimeType,
+  durationSeconds,
+  mode = 'smart',
+  customVocabulary = [],
+  onProgress,
+  signal,
+  fetchImpl = globalThis.fetch,
+  pollIntervalMs = 3000,
+  interactionPollIntervalMs = 5000,
+  maxUploadPollAttempts = 60,
+  maxInteractionPollAttempts = 240,
+  retryBaseDelayMs = 1000,
+}) {
+  const cleanKey = requireApiKey(apiKey);
+  if (!blob) {
+    throw new GeminiApiError('يرجى اختيار ملف صوتي قبل بدء التفريغ.', {
+      code: 'missing_file',
+      retryable: false,
+    });
+  }
+  const cleanMime = stripMimeCodecs(mimeType || blob.type || '') || 'audio/webm';
+  if (cleanMime.startsWith('video/')) {
+    throw new GeminiApiError('مسار مراجعة التفريغ المنفصل متاح للملفات الصوتية. استخدم تحليل الفيديو المباشر أو أدخل تفريغه.', {
+      code: 'unsupported_media',
+      retryable: false,
+    });
+  }
+
+  const resolvedMode = mode === 'verbatim' ? 'verbatim' : 'smart';
+  const hasDuration = Number.isFinite(Number(durationSeconds)) && Number(durationSeconds) > 0;
+  const numericDuration = hasDuration ? Math.round(Number(durationSeconds)) : 0;
+  let uploaded = null;
+
+  try {
+    onProgress?.('جارٍ رفع الصوت مؤقتًا للتفريغ…', 0.12);
+    uploaded = await uploadFile({
+      apiKey: cleanKey,
+      blob,
+      fileName,
+      mimeType: cleanMime,
+      onProgress,
+      signal,
+      fetchImpl,
+      pollIntervalMs,
+      maxPollAttempts: maxUploadPollAttempts,
+      retryBaseDelayMs,
+    });
+
+    const activeMime = stripMimeCodecs(uploaded.mimeType || cleanMime) || cleanMime;
+    const useBackground = hasDuration && numericDuration > BACKGROUND_MEDIA_THRESHOLD_SEC;
+    const enableDiarization = hasDuration && numericDuration <= DIARIZATION_MAX_DURATION_SEC;
+    const transcriptionConfig = { language_codes: [] };
+    if (resolvedMode === 'smart') {
+      transcriptionConfig.mode = 'smart';
+    } else {
+      const verbatimMode = {
+        type: 'verbatim',
+        timestamp_granularities: ['word'],
+      };
+      if (enableDiarization) verbatimMode.diarization_mode = 'speaker';
+      transcriptionConfig.mode = verbatimMode;
+    }
+
+    const cleanVocab = cleanVocabularyList(customVocabulary);
+    if (cleanVocab.length > 0) transcriptionConfig.custom_vocabulary = cleanVocab;
+
+    onProgress?.('جارٍ تفريغ الكلام دون إصدار تقرير بعد…', 0.55);
+    const transcribeJson = await postInteraction({
+      apiKey: cleanKey,
+      baseUrl: V1BETA_BASE,
+      useBackground,
+      fetchImpl,
+      signal,
+      pollIntervalMs: interactionPollIntervalMs,
+      maxPollAttempts: maxInteractionPollAttempts,
+      retryBaseDelayMs,
+      body: {
+        model: TRANSCRIBE_MODEL,
+        input: [{
+          type: 'audio',
+          uri: uploaded.uri,
+          mime_type: activeMime,
+        }],
+        generation_config: {
+          transcription_config: transcriptionConfig,
+        },
+      },
+    });
+
+    const rawTranscript = extractModelText(transcribeJson).trim();
+    if (!rawTranscript) {
+      throw new GeminiApiError('لم يتم العثور على كلام واضح قابل للتفريغ في هذا التسجيل.', {
+        code: 'empty_transcript',
+        retryable: false,
+      });
+    }
+    const annotatedTranscript = extractAnnotatedTranscript(transcribeJson) || rawTranscript;
+    onProgress?.('اكتمل التفريغ. راجع النص وصححه قبل التحليل.', 1);
+    return {
+      rawTranscript,
+      annotatedTranscript,
+      mimeType: activeMime,
+      durationSeconds: numericDuration,
+      fileName,
+      fileSize: blob.size,
+      transcriptionMode: resolvedMode,
+    };
+  } finally {
+    if (uploaded?.name) {
+      await deleteRemoteFile({
+        apiKey: cleanKey,
+        fileName: uploaded.name,
+        fetchImpl,
+      });
+    }
+  }
+}
+
+/**
+ * Analyzes a pasted or user-reviewed transcript directly via `gemini-helium`.
  */
 export async function analyzeTranscriptText({
   apiKey,
   text,
+  timestampSource = '',
   durationSeconds = 0,
   translateToArabic = true,
   customVocabulary = [],
@@ -1603,7 +1731,7 @@ export async function analyzeTranscriptText({
         {
           type: 'text',
           text: buildTranscriptPrompt({
-            transcript: cleanText,
+            transcript: String(timestampSource || '').trim() || cleanText,
             translateToArabic,
             customVocabulary,
             titleHint,
@@ -1629,6 +1757,7 @@ export async function analyzeTranscriptText({
   const lesson = buildNormalizedLessonFromAnalysis({
     analysis,
     rawTranscript: cleanText,
+    timestampSource: String(timestampSource || '').trim(),
     titleHint,
     subjectHint,
     sourceType: 'pastedText',
