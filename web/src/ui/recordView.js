@@ -373,7 +373,7 @@ export function renderRecordView(container, app) {
               id="rec-demo-btn"
             >
               ${icon('sparkles', 16)}
-              <span>تجربة تسجيل محاكى (بدون ميكروفون / مفتاح)</span>
+              <span>معاينة واجهة التسجيل فقط (بدون صوت حقيقي)</span>
             </button>
           </div>
 
