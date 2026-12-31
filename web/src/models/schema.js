@@ -224,8 +224,10 @@ function normalizeLanguageBreakdown(rawBreakdown, segments, fallbackLang) {
 function normalizeSegment(rawSeg, index) {
   const seg = asObject(rawSeg);
   // Support both canonical schema and legacy preview fields (start/end/ar/en/section)
-  const startTime = asString(seg.startTime || seg.start || '00:00').trim() || '00:00';
-  const endTime = asString(seg.endTime || seg.end || startTime).trim() || startTime;
+  const startCandidate = seg.startTime ?? seg.start;
+  const endCandidate = seg.endTime ?? seg.end;
+  const startTime = startCandidate === '' ? '' : asString(startCandidate || '00:00').trim() || '00:00';
+  const endTime = endCandidate === '' ? '' : asString(endCandidate || startTime || '00:00').trim() || startTime || '00:00';
   const arabicText = asString(seg.arabicText ?? seg.ar ?? seg.text ?? '').trim();
   const originalText = asString(seg.originalText ?? seg.en ?? arabicText).trim();
   const hasDiff =
@@ -356,7 +358,7 @@ export function normalizeLesson(raw) {
       topic: asString(rawClass.topic || src.topic || '').trim(),
       detectedLanguage,
       objectives: asStringArray(rawClass.objectives ?? src.objectives),
-      overallRating: clampRating(rawClass.overallRating ?? src.rating ?? 0),
+      overallRating: rawClass.overallRating === null ? null : clampRating(rawClass.overallRating ?? src.rating ?? 0),
       evaluationSummary: asString(
         rawClass.evaluationSummary || src.evaluationSummary || ''
       ).trim(),
